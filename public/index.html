@@ -174,16 +174,17 @@ function owed(r){
   const did=new Set(r.ex.filter(e=>{const ds=L.filter(l=>l.eid===e.id&&dkey(l.t)===last);return ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=e.sets)}).map(e=>e.id));
   const skipT=new Date(p[0],p[1]-1,p[2]+1).getTime();
   const completedSince=new Set(L.filter(l=>l.t>=skipT).map(l=>l.eid));
-  return new Set(r.ex.filter(e=>e.w>0&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
+  return new Set(r.ex.filter(e=>!e.inactive&&e.w>0&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
 }
 function lastDone(rid){const l=S.log.filter(s=>s.rid===rid);if(!l.length)return '';return ' ('+new Date(Math.max(...l.map(s=>s.t))).toLocaleDateString(undefined,{month:'short',day:'numeric'})+')'}
 function prevSets(eid,today){const l=S.log.filter(s=>s.eid===eid&&dkey(s.t)<today);if(!l.length)return[];const d=dkey(Math.max(...l.map(s=>s.t))),o=[];l.filter(s=>dkey(s.t)===d).sort((a,b)=>a.t-b.t).forEach(s=>{for(let i=0;i<cnt(s);i++)o.push({w:cv(s),r:s.r})});return o}
 function renderWork(){
   $('#rts').innerHTML=S.routines.map((r,i)=>({r,i,t:Math.max(0,...S.log.filter(l=>l.rid===r.id).map(l=>l.t))})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(r.id===S.cur)+'">'+esc(r.name)+lastDone(r.id)+'</button>').join('');
   const r=byId(S.cur),today=dkey(Date.now()),PR=prIds();
-  if(!r.ex.length){$('#wbody').innerHTML='<p class="empty">No exercises in this routine yet. Add them under Routines, with sets, reps, weight and machine settings.</p>';return}
+  const ax=r.ex.filter(e=>!e.inactive);
+  if(!ax.length){$('#wbody').innerHTML='<p class="empty">No active exercises in this routine. Add or reactivate them under Routines, with sets, reps, weight and machine settings.</p>';return}
   const ow=owed(r);
-  $('#wbody').innerHTML=r.ex.map(e=>{
+  $('#wbody').innerHTML=ax.map(e=>{
     const done=S.log.filter(l=>l.eid===e.id&&dkey(l.t)===today),last=done[done.length-1];
     const sd=done.reduce((a,s)=>a+cnt(s),0),per=!!e.perSet||done.some(s=>s.ps),prev=per?prevSets(e.id,today):[],pk=prev[sd];
     const w0=pk?fmt(pk.w):last?fmt(cv(last)):fmt(cv(e)),r0=pk?pk.r:last?last.r:e.reps;
@@ -200,10 +201,11 @@ function renderWork(){
 function exEditor(r,e,i){
   const d='data-r="'+r.id+'" data-e="'+e.id+'"';
   const h=(e.hist||[]).slice(-5).reverse().map(s=>'<p>'+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+s.sets+' × '+s.reps+(s.w>0?' at '+fmt(cv(s))+' '+S.unit:'')+(s.machine?', '+esc(s.machine):'')+'</p>').join('');
-  return '<div class="xc"><div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input type="text" '+d+' data-f="name" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
+  return '<div class="xc"'+(e.inactive?' style="opacity:.65"':'')+'><div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input type="text" '+d+' data-f="name" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
   '<span style="display:flex;gap:2px;flex-shrink:0"><button class="lnk" data-mv="-1" '+d+' aria-label="Move up" style="padding:4px 8px">↑</button><button class="lnk" data-mv="1" '+d+' aria-label="Move down" style="padding:4px 8px">↓</button><button class="x" data-rm="1" '+d+' aria-label="Remove" style="padding:4px 8px">✕</button></span></div>'+
   '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div><label style="margin:0 0 2px;font-size:12px">Sets</label><input type="number" inputmode="numeric" '+d+' data-f="sets" value="'+e.sets+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Reps</label><input type="number" inputmode="numeric" '+d+' data-f="reps" value="'+e.reps+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Wt ('+S.unit+')</label><input type="number" inputmode="decimal" step="any" '+d+' data-f="w" value="'+fmt(cv(e))+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Machine</label><input type="text" '+d+' data-f="machine" value="'+esc(e.machine)+'" placeholder="Pin 7…" style="padding:6px"></div></div>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="unilateral"'+(e.unilateral?' checked':'')+'> Unilateral (sets done on each side)</label>'+
+  '<label class="chk"><input type="checkbox" '+d+' data-f="inactive"'+(e.inactive?' checked':'')+'> Inactive (hide from Lifts, keep at bottom)</label>'+
   (h?'<details style="margin-top:4px"><summary style="font-size:12px">History</summary>'+h+'</details>':'')+'</div>';
 }
 function renderPlan(){
@@ -311,7 +313,7 @@ $('#rbody').addEventListener('toggle',e=>{const id=e.target.dataset&&e.target.da
 $('#rbody').addEventListener('change',e=>{
   const t=e.target,d=t.dataset;if(!d.f)return;
   const r=byId(d.r);
-  if(d.f==='rname')r.name=t.value.trim()||r.name;else if(d.f==='unilateral')r.ex.find(q=>q.id===d.e).unilateral=t.checked;else setField(r.ex.find(q=>q.id===d.e),d.f,t.value);
+  if(d.f==='rname')r.name=t.value.trim()||r.name;else if(d.f==='unilateral')r.ex.find(q=>q.id===d.e).unilateral=t.checked;else if(d.f==='inactive'){const x=r.ex.find(q=>q.id===d.e);x.inactive=t.checked;r.ex.splice(r.ex.indexOf(x),1);if(x.inactive)r.ex.push(x);else{const j=r.ex.findIndex(q=>q.inactive);r.ex.splice(j<0?r.ex.length:j,0,x)}save();renderPlan();return}else setField(r.ex.find(q=>q.id===d.e),d.f,t.value);
   save();
 });
 $('#rbody').addEventListener('click',e=>{
