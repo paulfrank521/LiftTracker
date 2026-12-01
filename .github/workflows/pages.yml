@@ -31,3 +31,4 @@ jobs:
           path: public
       - id: deployment
         uses: actions/deploy-pages@v4
+# triggered after enabling Pages
