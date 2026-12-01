@@ -71,7 +71,7 @@ svg{width:100%;height:auto;display:block}
 :root[data-theme="dark"] .flag{border-color:#ff7b72}
 #wbody,#hbody,#rbody,#rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
 #wbody>.panel,#hbody>.panel,#rbody>.panel,#rlist>.panel{margin-bottom:0}
-#wbody>.empty,#hbody>.empty,#rlist>.empty,#rlist>.stats,#rbody>#addr,#rbody>.panel:nth-last-child(-n+2){grid-column:1/-1}
+#wbody>.empty,#hbody>.empty,#hbody>.stats,#rlist>.empty,#rlist>.stats,#rbody>#addr,#rbody>.panel:nth-last-child(-n+2){grid-column:1/-1}
 #rbody>.panel:nth-last-child(-n+2),#rbody>#addr{margin-top:0!important}
 svg{max-height:60vh}
 @media (min-width:900px){#runs{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:16px;align-items:start}#runs>#rlist{margin-top:0!important}}
@@ -231,7 +231,8 @@ function renderHist(){
   S.runs.forEach(r=>slot(dkey(r.t)).r.push(r));
   const keys=Object.keys(days).sort().reverse();
   if(!keys.length){$('#hbody').innerHTML='<p class="empty">Nothing logged yet. Your workouts and runs will show up here by day.</p>';return}
-  $('#hbody').innerHTML=keys.map((k,i)=>{
+  const tot=S.log.length?'<div class="stats" style="grid-template-columns:repeat(2,1fr);margin:0"><div class="stat"><b>'+S.log.reduce((a,s)=>a+(s.n||1),0).toLocaleString()+'</b><span>Total sets</span></div><div class="stat"><b>'+Math.round(S.log.reduce((a,s)=>a+cv(s)*s.r*(s.n||1),0)).toLocaleString()+'</b><span>Total weight lifted ('+S.unit+')</span></div></div>':'';
+  $('#hbody').innerHTML=tot+keys.map((k,i)=>{
     const ss=days[k].l,rs=days[k].r,g={};
     ss.forEach(s=>(g[s.ex]=g[s.ex]||[]).push(s));
     const rids=[...new Set(ss.map(s=>s.rid).filter(Boolean))].map(id=>byId(id)).filter(Boolean);
