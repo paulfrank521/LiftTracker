@@ -42,8 +42,12 @@ textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-rad
 .exn{font-weight:700;font-size:15px}.exn.skip{color:var(--del)}
 .wrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .wrow .v{font:600 15px/1 "Barlow Condensed","Arial Narrow",sans-serif;flex:1}
+.wrow.pr .v{color:var(--pr)}
 .lg{border:0;background:var(--acc);color:var(--accink);border-radius:10px;padding:11px 16px;font-weight:600;margin-left:auto}
 .badge{background:var(--prbg);color:var(--pr);font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px}
+.panel.pr{border:2px solid var(--pr);background:linear-gradient(var(--prbg),var(--surf) 90px)}
+.prban{background:var(--pr);color:var(--surf);font:700 15px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;border-radius:8px;padding:5px 10px;margin:6px 0}
+.best{font-size:13px;color:var(--mute);margin:2px 0}
 .x,.lnk{border:0;background:none;padding:8px 6px;font-size:14px;font-weight:600}
 .x{color:var(--del)}.lnk{color:var(--acc)}
 .add{width:100%;border:1px dashed var(--line);background:none;border-radius:12px;padding:12px;font-weight:600;margin-top:12px;color:var(--acc)}
@@ -140,6 +144,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 const cv=s=>s.u===S.unit||!s.u?s.w:(s.u==='lb'?s.w*0.45359237:s.w/0.45359237);
 const fmt=n=>{const x=Math.round(n*10)/10;return Number.isInteger(x)?String(x):x.toFixed(1)};
 const e1=s=>cv(s)*(1+s.r/30);
+const cnt=s=>s.n||1;
+function prIds(){const o=new Set(),g={};S.log.slice().sort((a,b)=>a.t-b.t).forEach(s=>{const b=g[s.ex],v=e1(s);if(b!==undefined&&v>b+0.001)o.add(s.id);g[s.ex]=b===undefined?v:Math.max(b,v)});return o}
 const dkey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const byId=id=>S.routines.find(r=>r.id===id);
 if(!byId(S.cur))S.cur=S.routines[0].id;
@@ -164,25 +170,29 @@ function owed(r){
   const prev=L.map(l=>dkey(l.t)).filter(k=>k<today).sort();
   if(!prev.length)return new Set();
   const last=prev[prev.length-1],p=last.split('-').map(Number),end=new Date(p[0],p[1]-1,p[2]+1).getTime();
-  const did=new Set(L.filter(l=>dkey(l.t)===last).map(l=>l.eid));
+  const did=new Set(r.ex.filter(e=>{const ds=L.filter(l=>l.eid===e.id&&dkey(l.t)===last);return ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=e.sets)}).map(e=>e.id));
   const skipT=new Date(p[0],p[1]-1,p[2]+1).getTime();
   const completedSince=new Set(L.filter(l=>l.t>=skipT).map(l=>l.eid));
   return new Set(r.ex.filter(e=>e.w>0&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
 }
 function lastDone(rid){const l=S.log.filter(s=>s.rid===rid);if(!l.length)return '';return ' ('+new Date(Math.max(...l.map(s=>s.t))).toLocaleDateString(undefined,{month:'short',day:'numeric'})+')'}
+function prevSets(eid,today){const l=S.log.filter(s=>s.eid===eid&&dkey(s.t)<today);if(!l.length)return[];const d=dkey(Math.max(...l.map(s=>s.t))),o=[];l.filter(s=>dkey(s.t)===d).sort((a,b)=>a.t-b.t).forEach(s=>{for(let i=0;i<cnt(s);i++)o.push({w:cv(s),r:s.r})});return o}
 function renderWork(){
   $('#rts').innerHTML=S.routines.map((r,i)=>({r,i,t:Math.max(0,...S.log.filter(l=>l.rid===r.id).map(l=>l.t))})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(r.id===S.cur)+'">'+esc(r.name)+lastDone(r.id)+'</button>').join('');
-  const r=byId(S.cur),today=dkey(Date.now());
+  const r=byId(S.cur),today=dkey(Date.now()),PR=prIds();
   if(!r.ex.length){$('#wbody').innerHTML='<p class="empty">No exercises in this routine yet. Add them under Routines, with sets, reps, weight and machine settings.</p>';return}
   const ow=owed(r);
   $('#wbody').innerHTML=r.ex.map(e=>{
     const done=S.log.filter(l=>l.eid===e.id&&dkey(l.t)===today),last=done[done.length-1];
-    const w0=last?fmt(cv(last)):fmt(cv(e)),r0=last?last.r:e.reps;
-    const doneRow=done.length?'<div class="wrow done"><span class="v">✓ '+(done[0].n||1)+' × '+done[0].r+(done[0].w>0?' at '+fmt(cv(done[0]))+' '+S.unit:'')+'</span>'+(done[0].pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+done[0].id+'" aria-label="Undo" style="padding:4px 8px">Undo</button>'+(last?'<button class="lnk" data-adopt="'+e.id+'" style="padding:4px 6px;font-size:13px">Save as target</button>':'')+'</div>':'';
-    const inputRow=done.length?'':'<div class="wrow" data-e="'+e.id+'"><input class="sw" type="number" inputmode="decimal" step="any" value="'+w0+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+r0+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" style="padding:8px 14px;font-size:14px">Done</button></div>';
+    const sd=done.reduce((a,s)=>a+cnt(s),0),per=!!e.perSet||done.some(s=>s.ps),prev=per?prevSets(e.id,today):[],pk=prev[sd];
+    const w0=pk?fmt(pk.w):last?fmt(cv(last)):fmt(cv(e)),r0=pk?pk.r:last?last.r:e.reps;
+    const hit=done.some(s=>PR.has(s.id)),bs=S.log.filter(l=>l.ex===e.name).sort((a,b)=>e1(b)-e1(a))[0];
+    const doneRow=done.map((s,i)=>{const pr=PR.has(s.id);return '<div class="wrow done'+(pr?' pr':'')+'"><span class="v">✓ '+(s.ps?'Set '+(i+1)+': '+s.r+' reps':cnt(s)+' × '+s.r)+(s.w>0?' at '+fmt(cv(s))+' '+S.unit:'')+'</span>'+(pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+s.id+'" aria-label="Undo" style="padding:4px 8px">Undo</button>'+(!per&&i===done.length-1?'<button class="lnk" data-adopt="'+e.id+'" style="padding:4px 6px;font-size:13px">Save as target</button>':'')+'</div>'}).join('');
+    const showIn=per?sd<e.sets:!done.length;
+    const inputRow=showIn?(per?'<p class="best" style="margin:6px 0 0">Set '+(sd+1)+' of '+e.sets+'</p>':'')+'<div class="wrow" data-e="'+e.id+'"'+(per?' data-ps="1"':'')+'><input class="sw" type="number" inputmode="decimal" step="any" value="'+w0+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+r0+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" style="padding:8px 14px;font-size:14px">'+(per?'Log set':'Done')+'</button></div>':'';
     const skip=ow.has(e.id);
     const sub=(e.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(e.machine)+'</span> ':'')+'<span style="font-size:13px;color:var(--mute)">'+e.sets+' × '+e.reps+(e.w>0?' · '+fmt(cv(e))+' '+S.unit:'')+'</span>';
-    return '<div class="panel'+(skip?' flag':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div>'+doneRow+inputRow+'</div>';
+    return '<div class="panel'+(skip?' flag':'')+(hit?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div>'+(hit?'<div class="prban">New personal record</div>':'')+(bs?'<p class="best">Best so far: '+fmt(cv(bs))+' '+S.unit+' × '+bs.r+'</p>':'')+(per&&prev.length?'<p class="best">Last time: '+prev.map(p=>fmt(p.w)).join(', ')+' '+S.unit+'</p>':'')+doneRow+inputRow+(done.length?'':'<button class="lnk" data-perset="'+e.id+'" style="padding:4px 0;font-size:13px">'+(per?'Same weight for all sets':'Different weight each set')+'</button>')+'</div>';
   }).join('');
 }
 
@@ -203,17 +213,18 @@ function renderProg(){
   if(!ns.length){sel.innerHTML='';$('#pbody').innerHTML='<p class="empty" style="margin-top:14px">Log a set to see progress for that lift.</p>';return}
   if(!ns.includes(pex))pex=ns[0];
   sel.innerHTML=ns.map(n=>'<option'+(n===pex?' selected':'')+'>'+esc(n)+'</option>').join('');
-  const ss=S.log.filter(s=>s.ex===pex);
+  const ss=S.log.filter(s=>s.ex===pex),PR=prIds(),prd=new Set(ss.filter(s=>PR.has(s.id)).map(s=>dkey(s.t)));
+  const prl=ss.filter(s=>PR.has(s.id)).sort((a,b)=>b.t-a.t).map(s=>'<p class="ex"><span class="badge">PR</span> '+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+cnt(s)+' × '+s.r+' at '+fmt(cv(s))+' '+S.unit+'</p>').join('');
   const days={};ss.forEach(s=>{const k=dkey(s.t);days[k]=Math.max(days[k]||0,e1(s))});
   const ks=Object.keys(days).sort(),vals=ks.map(k=>days[k]);
   let chart='<p class="empty">Log this lift on two different days to see a trend.</p>';
   if(ks.length>1){const lo=Math.min(...vals),hi=Math.max(...vals),rg=hi-lo||1,X=i=>30+i*(280/(ks.length-1)),Y=v=>130-((v-lo)/rg)*100;
-    chart='<svg viewBox="0 0 320 160" role="img" aria-label="Estimated one-rep max by day"><line x1="30" y1="130" x2="310" y2="130" stroke="var(--line)"/><polyline points="'+vals.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>'+vals.map((v,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="4" fill="var(--acc)"/>').join('')+'<text x="4" y="34" font-size="11" fill="var(--mute)">'+fmt(hi)+'</text><text x="4" y="134" font-size="11" fill="var(--mute)">'+fmt(lo)+'</text><text x="30" y="152" font-size="11" fill="var(--mute)">'+ks[0].slice(5)+'</text><text x="310" y="152" font-size="11" text-anchor="end" fill="var(--mute)">'+ks[ks.length-1].slice(5)+'</text></svg>'}
-  $('#pbody').innerHTML='<div class="stats"><div class="stat"><b>'+fmt(Math.max(...ss.map(cv)))+'</b><span>Heaviest ('+S.unit+')</span></div><div class="stat"><b>'+fmt(Math.max(...ss.map(e1)))+'</b><span>Est. 1RM ('+S.unit+')</span></div><div class="stat"><b>'+Math.round(ss.reduce((a,s)=>a+cv(s)*s.r*(s.n||1),0)).toLocaleString()+'</b><span>Total volume</span></div></div><div class="panel">'+chart+'</div><p class="empty" style="font-size:13px">Estimated 1RM uses weight × (1 + reps ÷ 30). The chart shows your best each day.</p>';
+    chart='<svg viewBox="0 0 320 160" role="img" aria-label="Estimated one-rep max by day"><line x1="30" y1="130" x2="310" y2="130" stroke="var(--line)"/><polyline points="'+vals.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>'+vals.map((v,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="'+(prd.has(ks[i])?6:4)+'" fill="'+(prd.has(ks[i])?'var(--pr)':'var(--acc)')+'"/>').join('')+'<text x="4" y="34" font-size="11" fill="var(--mute)">'+fmt(hi)+'</text><text x="4" y="134" font-size="11" fill="var(--mute)">'+fmt(lo)+'</text><text x="30" y="152" font-size="11" fill="var(--mute)">'+ks[0].slice(5)+'</text><text x="310" y="152" font-size="11" text-anchor="end" fill="var(--mute)">'+ks[ks.length-1].slice(5)+'</text></svg>'}
+  $('#pbody').innerHTML='<div class="stats"><div class="stat"><b>'+fmt(Math.max(...ss.map(cv)))+'</b><span>Heaviest ('+S.unit+')</span></div><div class="stat"><b>'+fmt(Math.max(...ss.map(e1)))+'</b><span>Est. 1RM ('+S.unit+')</span></div><div class="stat"><b>'+Math.round(ss.reduce((a,s)=>a+cv(s)*s.r*(s.n||1),0)).toLocaleString()+'</b><span>Total volume</span></div></div><div class="panel">'+chart+'</div>'+(prl?'<div class="panel pr"><h3>Personal records</h3>'+prl+'</div>':'')+'<p class="empty" style="font-size:13px">Estimated 1RM uses weight × (1 + reps ÷ 30). The chart shows your best each day; gold dots are PR days.</p>';
 }
 
 function renderHist(){
-  const days={},slot=k=>days[k]=days[k]||{l:[],r:[]};
+  const days={},slot=k=>days[k]=days[k]||{l:[],r:[]},PR=prIds();
   S.log.forEach(s=>slot(dkey(s.t)).l.push(s));
   S.runs.forEach(r=>slot(dkey(r.t)).r.push(r));
   const keys=Object.keys(days).sort().reverse();
@@ -227,8 +238,8 @@ function renderHist(){
     if(rs.length)sub.push(f2(rs.reduce((a,r)=>a+r.d,0))+' mi run');
     const rn=rids.map(r=>r.name).join(', ');
     const date=new Date(ss.length?ss[0].t:rs[0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
-    return '<details class="panel day rd" data-hd="'+k+'"'+((k in hs?hs[k]:i===0)?' open':'')+'><summary>'+date+(rn?', '+esc(rn):'')+'<small>'+sub.join('; ')+'</small></summary>'+
-      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<p class="ex"><b>'+esc(n)+'</b>'+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const k=s.n||1,w=cv(s);return k+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:'')+(s.pr?' (PR)':'')}).join(', ')+'</p>'}).join('')+
+    return '<details class="panel day rd'+(ss.some(s=>PR.has(s.id))?' pr':'')+'" data-hd="'+k+'"'+((k in hs?hs[k]:i===0)?' open':'')+'><summary>'+date+(rn?', '+esc(rn):'')+'<small>'+sub.join('; ')+'</small></summary>'+
+      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<p class="ex"><b>'+esc(n)+'</b>'+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const c=s.n||1,w=cv(s);return c+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')}).join(', ')+'</p>'}).join('')+
       rs.map(r=>'<p class="ex"><b>Run</b><br>'+f2(r.d)+' mi in '+hms(r.s)+', '+mph(r.d,r.s).toFixed(2)+' mph, '+hms(r.s/r.d)+' per mile</p>').join('')+'</details>';
   }).join('');
 }
@@ -288,16 +299,18 @@ $('#work').addEventListener('click',e=>{
   const t=e.target,d=t.dataset,r=byId(S.cur);
   if(d.rt){S.cur=d.rt;persist();render();return}
   if(d.del){S.log=S.log.filter(s=>s.id!==d.del);save();render();toast('Set deleted');return}
+  if(d.perset){const x=r.ex.find(q=>q.id===d.perset);x.perSet=!x.perSet;save();render();return}
   if(d.adopt){const x=r.ex.find(q=>q.id===d.adopt),l=S.log.filter(s=>s.eid===x.id&&dkey(s.t)===dkey(Date.now())).pop();
     if(l){x.w=l.w;x.u=l.u;x.reps=l.r;snap(x);save();render();toast('Target updated')}return}
   if(t.classList.contains('lg')){
     const row=t.closest('.wrow'),x=r.ex.find(q=>q.id===row.dataset.e);
     const w=parseFloat(row.querySelector('.sw').value),rp=parseInt(row.querySelector('.sr').value,10);
     if(!(w>=0)||!(rp>=1)){toast('Enter weight and at least 1 rep');return}
-    const ns={id:uid(),t:Date.now(),rid:r.id,eid:x.id,ex:x.name,n:x.sets,w:w,r:rp,u:S.unit,machine:x.machine||''};
-    const prev=S.log.filter(s=>s.ex===x.name),best=prev.reduce((m,s)=>Math.max(m,e1(s)),0);
-    if(prev.length&&e1(ns)>best+0.001){ns.pr=true;toast('New personal best')}else toast('Exercise done');
-    S.log.push(ns);save();render();
+    const ps=row.dataset.ps==='1',sd=S.log.filter(l=>l.eid===x.id&&dkey(l.t)===dkey(Date.now())).reduce((a,s)=>a+cnt(s),0);
+    const ns={id:uid(),t:Date.now(),rid:r.id,eid:x.id,ex:x.name,n:ps?1:x.sets,w:w,r:rp,u:S.unit,machine:x.machine||''};if(ps)ns.ps=1;
+    S.log.push(ns);
+    if(prIds().has(ns.id)){ns.pr=true;toast('New personal best')}else toast(ps&&sd+1<x.sets?'Set logged':'Exercise done');
+    save();render();
   }
 });
 
