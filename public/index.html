@@ -207,7 +207,7 @@ function exEditor(r,e,i){
   (h?'<details style="margin-top:4px"><summary style="font-size:12px">History</summary>'+h+'</details>':'')+'</div>';
 }
 function renderPlan(){
-  $('#rbody').innerHTML=S.routines.map(r=>'<details class="panel rd" data-rd="'+r.id+'"'+(openR.has(r.id)?' open':'')+'><summary>'+esc(r.name)+' <small>('+r.ex.length+' exercise'+(r.ex.length===1?'':'s')+')</small></summary><label style="margin-top:0">Routine name</label><input type="text" data-r="'+r.id+'" data-f="rname" value="'+esc(r.name)+'">'+r.ex.map((e,i)=>exEditor(r,e,i)).join('')+'<button class="add" data-addex="'+r.id+'">Add exercise</button></details>').join('')+'<button class="add" id="addr">Add routine</button><details class="panel rd"><summary>Sync</summary><p class="empty" style="font-size:14px;margin:4px 0 8px">Choose a passcode and enter the same one on each device to keep them in step. The first passcode you connect with becomes the passcode.</p><input type="password" id="sp" autocomplete="off" aria-label="Passcode" placeholder="Passcode" value="'+esc(pass)+'"><div class="acts"><button class="lnk" data-sync="on">Connect</button><button class="lnk" data-sync="off">Disconnect</button></div><p class="empty" id="sst" style="font-size:14px;margin:6px 0 0">'+esc(sync.msg||(pass?'Connected':'Not connected'))+'</p></details><details class="panel rd"><summary>Backup</summary><p class="empty" style="font-size:14px;margin:4px 0 8px">Export puts all your routines and logs into the box as text. To restore or move to a new phone, paste that text here and tap Import. Import replaces everything on this device.</p><textarea id="bk" rows="4" aria-label="Backup text" placeholder="Paste backup text here"></textarea><div class="acts"><button class="lnk" data-bk="export">Export</button><button class="lnk" data-bk="import">Import</button></div></details>';
+  $('#rbody').innerHTML=S.routines.map(r=>'<details class="panel rd" data-rd="'+r.id+'"'+(openR.has(r.id)?' open':'')+'><summary>'+esc(r.name)+' <small>('+r.ex.length+' exercise'+(r.ex.length===1?'':'s')+')</small></summary><label style="margin-top:0">Routine name</label><input type="text" data-r="'+r.id+'" data-f="rname" value="'+esc(r.name)+'">'+r.ex.map((e,i)=>exEditor(r,e,i)).join('')+'<button class="add" data-addex="'+r.id+'">Add exercise</button></details>').join('')+'<button class="add" id="addr">Add routine</button><details class="panel rd"><summary>Sync</summary><p class="empty" style="font-size:14px;margin:4px 0 8px">Choose a passcode and enter the same one on each device to keep them in step. The first passcode you connect with becomes the passcode.</p><input type="password" id="sp" autocomplete="off" aria-label="Passcode" placeholder="Passcode" value="'+esc(pass)+'"><div class="acts"><button class="lnk" data-sync="on">Connect</button><button class="lnk" data-sync="off">Disconnect</button></div><p class="empty" id="sst" style="font-size:14px;margin:6px 0 0">'+esc(sync.msg||(pass?'Connected':'Not connected'))+'</p></details>';
 }
 
 function renderProg(){
@@ -281,17 +281,6 @@ function syncBtn(m){
   pass=v;try{localStorage.setItem(SK,pass)}catch(e){}
   sync.st('Connecting...');sync.pull();
 }
-function backup(m){
-  const ta=$('#bk');
-  if(m==='export'){ta.value=JSON.stringify({app:'liftlog',v:2,data:S});ta.select();
-    try{navigator.clipboard.writeText(ta.value).then(()=>toast('Copied to clipboard'),()=>toast('Select the text and copy it'))}catch(e){toast('Select the text and copy it')}return}
-  try{const p=JSON.parse(ta.value.trim()),d=p&&p.data;
-    if(!d||!Array.isArray(d.routines)||!Array.isArray(d.log)||!d.routines.length)throw 0;
-    S={unit:d.unit==='kg'?'kg':'lb',routines:d.routines,log:d.log,cur:d.cur,runs:Array.isArray(d.runs)?d.runs:[]};
-    if(!byId(S.cur))S.cur=S.routines[0].id;
-    save();render();toast('Backup imported');
-  }catch(e){toast('That text is not a valid backup')}
-}
 function render(){$('#unit').textContent=S.unit;({work:renderWork,plan:renderPlan,prog:renderProg,hist:renderHist,runs:renderRuns})[tab]()}
 
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.t)));
@@ -328,7 +317,6 @@ $('#rbody').addEventListener('change',e=>{
 $('#rbody').addEventListener('click',e=>{
   const t=e.target,d=t.dataset;
   if(d.sync){syncBtn(d.sync);return}
-  if(d.bk){backup(d.bk);return}
   if(t.id==='addr'){const nid=uid();openR.add(nid);S.routines.push({id:nid,name:'Routine '+(S.routines.length+1),ex:[]})}
   else if(d.addex){const x={id:uid(),name:'',sets:3,reps:10,w:0,u:S.unit,machine:''};snap(x);byId(d.addex).ex.push(x)}
   else if(d.rm||d.mv){const r=byId(d.r),i=r.ex.findIndex(q=>q.id===d.e);
