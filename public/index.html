@@ -176,10 +176,26 @@ function owed(r){
   const completedSince=new Set(L.filter(l=>l.t>=skipT).map(l=>l.eid));
   return new Set(r.ex.filter(e=>!e.inactive&&e.w>0&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
 }
-function lastDone(rid){const l=S.log.filter(s=>s.rid===rid);if(!l.length)return '';return ' ('+new Date(Math.max(...l.map(s=>s.t))).toLocaleDateString(undefined,{month:'short',day:'numeric'})+')'}
+// Date a routine was last done. A day with 2+ skipped exercises doesn't count until those are made up;
+// then the date moves to when the last missing one was completed.
+function routineDate(r){
+  const L=S.log.filter(l=>l.rid===r.id);if(!L.length)return 0;
+  const days=[...new Set(L.map(l=>dkey(l.t)))].sort().reverse();
+  for(const d of days){
+    const p=d.split('-').map(Number),end=new Date(p[0],p[1]-1,p[2]+1).getTime();
+    const dayL=L.filter(l=>dkey(l.t)===d);let t=Math.max(...dayL.map(l=>l.t));
+    const miss=r.ex.filter(e=>{if(e.inactive||!(e.w>0)||!(e.hist&&e.hist[0]&&e.hist[0].t<end))return false;
+      const ds=dayL.filter(l=>l.eid===e.id);return !(ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=e.sets))});
+    let open=0;
+    miss.forEach(e=>{const later=L.filter(l=>l.eid===e.id&&l.t>=end).map(l=>l.t);if(later.length)t=Math.max(t,Math.min(...later));else open++});
+    if(open<2)return t;
+  }
+  return 0;
+}
+function lastDone(r){const t=routineDate(r);return t?' ('+new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+')':''}
 function prevSets(eid,today){const l=S.log.filter(s=>s.eid===eid&&dkey(s.t)<today);if(!l.length)return[];const d=dkey(Math.max(...l.map(s=>s.t))),o=[];l.filter(s=>dkey(s.t)===d).sort((a,b)=>a.t-b.t).forEach(s=>{for(let i=0;i<cnt(s);i++)o.push({w:cv(s),r:s.r})});return o}
 function renderWork(){
-  $('#rts').innerHTML=S.routines.map((r,i)=>({r,i,t:Math.max(0,...S.log.filter(l=>l.rid===r.id).map(l=>l.t))})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(r.id===S.cur)+'">'+esc(r.name)+lastDone(r.id)+'</button>').join('');
+  $('#rts').innerHTML=S.routines.map((r,i)=>({r,i,t:routineDate(r)})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(r.id===S.cur)+'">'+esc(r.name)+lastDone(r)+'</button>').join('');
   const r=byId(S.cur),today=dkey(Date.now()),PR=prIds();
   const ax=r.ex.filter(e=>!e.inactive);
   if(!ax.length){$('#wbody').innerHTML='<p class="empty">No active exercises in this routine. Add or reactivate them under Routines, with sets, reps, weight and machine settings.</p>';return}
