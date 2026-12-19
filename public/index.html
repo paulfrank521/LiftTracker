@@ -348,6 +348,11 @@ $('#rbody').addEventListener('click',e=>{
   // Keep the exercise being moved in the middle of the screen; the rest of the list shifts around it.
   if(d.mv){const b=document.querySelector('[data-mv="'+d.mv+'"][data-e="'+d.e+'"]'),c=b&&b.closest('.xc');if(c){c.scrollIntoView({block:'center',behavior:'auto'});b.focus({preventScroll:true})}}
 });
+// Select existing text on focus so typing replaces it.
+const selTypes=['text','number','password'];
+document.addEventListener('focusin',e=>{const t=e.target;if(t.tagName==='INPUT'&&selTypes.includes(t.type)){const go=()=>{try{t.select()}catch(x){}};go();setTimeout(go,0)}});
+document.addEventListener('mouseup',e=>{const t=e.target;if(t.tagName==='INPUT'&&selTypes.includes(t.type)&&t.dataset.sel==='1'){e.preventDefault();t.dataset.sel=''}});
+document.addEventListener('mousedown',e=>{const t=e.target;if(t.tagName==='INPUT'&&selTypes.includes(t.type)&&document.activeElement!==t)t.dataset.sel='1'});
 render();sync.pull();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync.pull()});
 </script>
