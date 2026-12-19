@@ -28,6 +28,9 @@ button{cursor:pointer}
 .rts button[aria-pressed="true"]{background:var(--acc);color:var(--accink);border-color:var(--acc)}
 .panel,.xc{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .xc{background:var(--bg);margin:12px 0 0}
+.grip{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding:4px 6px;font-size:22px;line-height:1;color:var(--mute)}
+.xc.drag{box-shadow:0 6px 18px rgba(0,0,0,.3);position:relative;z-index:2}
+.xc.drag .grip{cursor:grabbing}
 label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
 input[type=text],input[type=number],input[type=date],input[type=password],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px}
 .xc input{background:var(--surf)}
@@ -221,8 +224,8 @@ function renderWork(){
 function exEditor(r,e,i){
   const d='data-r="'+r.id+'" data-e="'+e.id+'"';
   const h=(e.hist||[]).slice(-5).reverse().map(s=>'<p>'+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+s.sets+' × '+s.reps+(bw(s.w)?' at BW':' at '+fmt(cv(s))+' '+S.unit)+(s.machine?', '+esc(s.machine):'')+'</p>').join('');
-  return '<div class="xc"'+(e.inactive?' style="opacity:.65"':'')+'><div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input type="text" '+d+' data-f="name" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
-  '<span style="display:flex;gap:2px;flex-shrink:0"><button class="lnk" data-mv="-1" '+d+' aria-label="Move up" style="padding:4px 8px">↑</button><button class="lnk" data-mv="1" '+d+' aria-label="Move down" style="padding:4px 8px">↓</button><button class="x" data-rm="1" '+d+' aria-label="Remove" style="padding:4px 8px">✕</button></span></div>'+
+  return '<div class="xc" data-xe="'+e.id+'" data-ina="'+(e.inactive?1:0)+'"'+(e.inactive?' style="opacity:.65"':'')+'><div style="display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;margin-bottom:6px"><span class="grip" role="button" aria-label="Drag to reorder" title="Drag to reorder">⠿</span><input type="text" '+d+' data-f="name" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
+  '<span style="display:flex;gap:2px;flex-shrink:0"><button class="x" data-rm="1" '+d+' aria-label="Remove" style="padding:4px 8px">✕</button></span></div>'+
   '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div><label style="margin:0 0 2px;font-size:12px">Sets</label><input type="number" inputmode="numeric" '+d+' data-f="sets" value="'+e.sets+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Reps</label><input type="number" inputmode="numeric" '+d+' data-f="reps" value="'+e.reps+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Wt ('+S.unit+')</label><input type="text" inputmode="decimal" '+d+' data-f="w" value="'+wi(cv(e))+'" placeholder="BW" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Machine</label><input type="text" '+d+' data-f="machine" value="'+esc(e.machine)+'" placeholder="Pin 7…" style="padding:6px"></div></div>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="unilateral"'+(e.unilateral?' checked':'')+'> Unilateral (sets done on each side)</label>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="inactive"'+(e.inactive?' checked':'')+'> Inactive (hide from Lifts, keep at bottom)</label>'+
@@ -336,17 +339,25 @@ $('#rbody').addEventListener('change',e=>{
   if(d.f==='rname')r.name=t.value.trim()||r.name;else if(d.f==='unilateral')r.ex.find(q=>q.id===d.e).unilateral=t.checked;else if(d.f==='inactive'){const x=r.ex.find(q=>q.id===d.e);x.inactive=t.checked;r.ex.splice(r.ex.indexOf(x),1);if(x.inactive)r.ex.push(x);else{const j=r.ex.findIndex(q=>q.inactive);r.ex.splice(j<0?r.ex.length:j,0,x)}save();renderPlan();return}else setField(r.ex.find(q=>q.id===d.e),d.f,t.value);
   save();
 });
+let drag=null;
+$('#rbody').addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.closest('.grip');if(!g)return;e.preventDefault();const c=g.closest('.xc');drag={c:c,det:c.parentElement,id:e.pointerId,g:g};try{g.setPointerCapture(e.pointerId)}catch(x){}c.classList.add('drag')});
+$('#rbody').addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const c=drag.c,y=e.clientY;
+  const sib=[...drag.det.querySelectorAll(':scope>.xc')].filter(q=>q!==c&&q.dataset.ina===c.dataset.ina);
+  for(const q of sib){const b=q.getBoundingClientRect();if(y>=b.top&&y<=b.bottom){const after=c.compareDocumentPosition(q)&Node.DOCUMENT_POSITION_FOLLOWING;
+    if(after&&y>b.top+b.height/2)q.after(c);else if(!after&&y<b.top+b.height/2)q.before(c);break}}
+  const vh=window.innerHeight;if(y<60)window.scrollBy(0,-12);else if(y>vh-60)window.scrollBy(0,12)});
+const endDrag=e=>{if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;d.c.classList.remove('drag');
+  const r=byId(d.det.dataset.rd),ids=[...d.det.querySelectorAll(':scope>.xc')].map(q=>q.dataset.xe),m=new Map(r.ex.map(x=>[x.id,x]));
+  const n=ids.map(id=>m.get(id)).filter(Boolean);if(n.length===r.ex.length){r.ex=n;save()}renderPlan()};
+$('#rbody').addEventListener('pointerup',endDrag);$('#rbody').addEventListener('pointercancel',endDrag);
 $('#rbody').addEventListener('click',e=>{
   const t=e.target,d=t.dataset;
   if(d.sync){syncBtn(d.sync);return}
   if(t.id==='addr'){const nid=uid();openR.add(nid);S.routines.push({id:nid,name:'Routine '+(S.routines.length+1),ex:[]})}
   else if(d.addex){const x={id:uid(),name:'',sets:3,reps:10,w:0,u:S.unit,machine:''};snap(x);byId(d.addex).ex.push(x)}
-  else if(d.rm||d.mv){const r=byId(d.r),i=r.ex.findIndex(q=>q.id===d.e);
-    if(d.rm)r.ex.splice(i,1);else{const j=i+ +d.mv;if(j<0||j>=r.ex.length)return;[r.ex[i],r.ex[j]]=[r.ex[j],r.ex[i]]}}
+  else if(d.rm){const r=byId(d.r),i=r.ex.findIndex(q=>q.id===d.e);r.ex.splice(i,1)}
   else return;
   save();renderPlan();
-  // Keep the exercise being moved in the middle of the screen; the rest of the list shifts around it.
-  if(d.mv){const b=document.querySelector('[data-mv="'+d.mv+'"][data-e="'+d.e+'"]'),c=b&&b.closest('.xc');if(c){c.scrollIntoView({block:'center',behavior:'auto'});b.focus({preventScroll:true})}}
 });
 // Select existing text on focus so typing replaces it.
 const selTypes=['text','number','password'];
