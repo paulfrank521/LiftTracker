@@ -346,7 +346,7 @@ $('#rbody').addEventListener('pointerdown',e=>{const g=e.target.closest&&e.targe
 $('#rbody').addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const c=drag.c,y=e.clientY;
   c.style.transform='none';
   const op=c.offsetParent.getBoundingClientRect().top,vTop=y-drag.grab-op,ctr=vTop+c.offsetHeight/2;
-  const all=[...drag.det.querySelectorAll(':scope>.xc')],ci=all.indexOf(c),sib=all.filter(q=>q.dataset.ina===c.dataset.ina);
+  const all=[...drag.det.querySelectorAll(':scope>.xc')],ci=all.indexOf(c),sib=all;
   let before=null,after=null;
   for(const q of sib){if(q===c)continue;const mid=q.offsetTop+q.offsetHeight/2,qi=all.indexOf(q);
     if(qi<ci&&ctr<mid&&!before)before=q;if(qi>ci&&ctr>mid)after=q}
