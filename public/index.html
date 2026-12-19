@@ -144,7 +144,11 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const cv=s=>s.u===S.unit||!s.u?s.w:(s.u==='lb'?s.w*0.45359237:s.w/0.45359237);
 const fmt=n=>{const x=Math.round(n*10)/10;return Number.isInteger(x)?String(x):x.toFixed(1)};
-const e1=s=>cv(s)*(1+s.r/30);
+const bw=w=>!(w>0.0001);
+const wl=w=>bw(w)?'BW':fmt(w)+' '+S.unit;
+const wi=w=>bw(w)?'BW':fmt(w);
+const pw=v=>/^\s*(bw|body\s*weight)?\s*$/i.test(v)?0:parseFloat(v);
+const e1=s=>bw(cv(s))?s.r:cv(s)*(1+s.r/30);
 const cnt=s=>s.uni?s.n/2:(s.n||1);
 function prIds(){const o=new Set(),g={};S.log.slice().sort((a,b)=>a.t-b.t).forEach(s=>{const b=g[s.ex],v=e1(s);if(b!==undefined&&v>b+0.001)o.add(s.id);g[s.ex]=b===undefined?v:Math.max(b,v)});return o}
 const dkey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
@@ -157,7 +161,7 @@ function snap(x){const s={t:Date.now(),sets:x.sets,reps:x.reps,w:x.w,u:x.u,machi
   if(!l||l.sets!==s.sets||l.reps!==s.reps||Math.abs(cv(l)-cv(s))>0.05||l.machine!==s.machine)h.push(s)}
 function setField(x,f,v){
   if(f==='name'||f==='machine')x[f]=v.trim();
-  else if(f==='w'){x.w=Math.max(0,parseFloat(v)||0);x.u=S.unit}
+  else if(f==='w'){x.w=Math.max(0,pw(v)||0);x.u=S.unit}
   else x[f]=Math.max(1,parseInt(v,10)||1);
   snap(x);
 }
@@ -174,7 +178,7 @@ function owed(r){
   const did=new Set(r.ex.filter(e=>{const ds=L.filter(l=>l.eid===e.id&&dkey(l.t)===last);return ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=e.sets)}).map(e=>e.id));
   const skipT=new Date(p[0],p[1]-1,p[2]+1).getTime();
   const completedSince=new Set(L.filter(l=>l.t>=skipT).map(l=>l.eid));
-  return new Set(r.ex.filter(e=>!e.inactive&&e.w>0&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
+  return new Set(r.ex.filter(e=>!e.inactive&&(e.w>0||e.name)&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
 }
 // Date a routine was last done. A day with 2+ skipped exercises doesn't count until those are made up;
 // then the date moves to when the last missing one was completed.
@@ -184,7 +188,7 @@ function routineDate(r){
   for(const d of days){
     const p=d.split('-').map(Number),end=new Date(p[0],p[1]-1,p[2]+1).getTime();
     const dayL=L.filter(l=>dkey(l.t)===d);let t=Math.max(...dayL.map(l=>l.t));
-    const miss=r.ex.filter(e=>{if(e.inactive||!(e.w>0)||!(e.hist&&e.hist[0]&&e.hist[0].t<end))return false;
+    const miss=r.ex.filter(e=>{if(e.inactive||!(e.w>0||e.name)||!(e.hist&&e.hist[0]&&e.hist[0].t<end))return false;
       const ds=dayL.filter(l=>l.eid===e.id);return !(ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=e.sets))});
     let open=0;
     miss.forEach(e=>{const later=L.filter(l=>l.eid===e.id&&l.t>=end).map(l=>l.t);if(later.length)t=Math.max(t,Math.min(...later));else open++});
@@ -203,23 +207,23 @@ function renderWork(){
   $('#wbody').innerHTML=ax.map(e=>{
     const done=S.log.filter(l=>l.eid===e.id&&dkey(l.t)===today),last=done[done.length-1];
     const sd=done.reduce((a,s)=>a+cnt(s),0),per=!!e.perSet||done.some(s=>s.ps),prev=per?prevSets(e.id,today):[],pk=prev[sd];
-    const w0=pk?fmt(pk.w):last?fmt(cv(last)):fmt(cv(e)),r0=pk?pk.r:last?last.r:e.reps;
+    const w0=pk?wi(pk.w):last?wi(cv(last)):wi(cv(e)),r0=pk?pk.r:last?last.r:e.reps;
     const hit=done.some(s=>PR.has(s.id));
-    const doneRow=done.map((s,i)=>{const pr=PR.has(s.id);return '<div class="wrow done'+(pr?' pr':'')+'"><span class="v">✓ '+(s.ps?'Set '+(i+1)+': '+s.r+' reps':cnt(s)+' × '+s.r)+(s.w>0?' at '+fmt(cv(s))+' '+S.unit:'')+(s.uni?' (per side)':'')+'</span>'+(pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+s.id+'" aria-label="Undo" style="padding:4px 8px">Undo</button>'+(!per&&i===done.length-1?'<button class="lnk" data-adopt="'+e.id+'" style="padding:4px 6px;font-size:13px">Save as target</button>':'')+'</div>'}).join('');
+    const doneRow=done.map((s,i)=>{const pr=PR.has(s.id);return '<div class="wrow done'+(pr?' pr':'')+'"><span class="v">✓ '+(s.ps?'Set '+(i+1)+': '+s.r+' reps':cnt(s)+' × '+s.r)+(bw(s.w)?' at BW':' at '+fmt(cv(s))+' '+S.unit)+(s.uni?' (per side)':'')+'</span>'+(pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+s.id+'" aria-label="Undo" style="padding:4px 8px">Undo</button>'+(!per&&i===done.length-1?'<button class="lnk" data-adopt="'+e.id+'" style="padding:4px 6px;font-size:13px">Save as target</button>':'')+'</div>'}).join('');
     const showIn=per?sd<e.sets:!done.length;
-    const inputRow=showIn?(per?'<p class="best" style="margin:6px 0 0">Set '+(sd+1)+' of '+e.sets+(e.unilateral?', each side':'')+'</p>':'')+'<div class="wrow" data-e="'+e.id+'"'+(per?' data-ps="1"':'')+'><input class="sw" type="number" inputmode="decimal" step="any" value="'+w0+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+r0+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" style="padding:8px 14px;font-size:14px">'+(per?'Log set':'Done')+'</button></div>':'';
+    const inputRow=showIn?(per?'<p class="best" style="margin:6px 0 0">Set '+(sd+1)+' of '+e.sets+(e.unilateral?', each side':'')+'</p>':'')+'<div class="wrow" data-e="'+e.id+'"'+(per?' data-ps="1"':'')+'><input class="sw" type="text" inputmode="decimal" value="'+w0+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+r0+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" style="padding:8px 14px;font-size:14px">'+(per?'Log set':'Done')+'</button></div>':'';
     const skip=ow.has(e.id);
-    const sub=(e.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(e.machine)+'</span> ':'')+'<span style="font-size:13px;color:var(--mute)">'+e.sets+' × '+e.reps+(e.w>0?' · '+fmt(cv(e))+' '+S.unit:'')+(e.unilateral?' each side':'')+'</span>';
-    return '<div class="panel'+(skip?' flag':'')+(hit?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div>'+(hit?'<div class="prban">New personal record</div>':'')+(per&&prev.length?'<p class="best">Last time: '+prev.map(p=>fmt(p.w)).join(', ')+' '+S.unit+'</p>':'')+doneRow+inputRow+(done.length?'':'<button class="lnk" data-perset="'+e.id+'" style="padding:4px 0;font-size:13px">'+(per?'Same weight for all sets':'Different weight each set')+'</button>')+'</div>';
+    const sub=(e.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(e.machine)+'</span> ':'')+'<span style="font-size:13px;color:var(--mute)">'+e.sets+' × '+e.reps+' · '+wl(cv(e))+(e.unilateral?' each side':'')+'</span>';
+    return '<div class="panel'+(skip?' flag':'')+(hit?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div>'+(hit?'<div class="prban">New personal record</div>':'')+(per&&prev.length?'<p class="best">Last time: '+prev.map(p=>wi(p.w)).join(', ')+(prev.some(p=>!bw(p.w))?' '+S.unit:'')+'</p>':'')+doneRow+inputRow+(done.length?'':'<button class="lnk" data-perset="'+e.id+'" style="padding:4px 0;font-size:13px">'+(per?'Same weight for all sets':'Different weight each set')+'</button>')+'</div>';
   }).join('');
 }
 
 function exEditor(r,e,i){
   const d='data-r="'+r.id+'" data-e="'+e.id+'"';
-  const h=(e.hist||[]).slice(-5).reverse().map(s=>'<p>'+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+s.sets+' × '+s.reps+(s.w>0?' at '+fmt(cv(s))+' '+S.unit:'')+(s.machine?', '+esc(s.machine):'')+'</p>').join('');
+  const h=(e.hist||[]).slice(-5).reverse().map(s=>'<p>'+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+s.sets+' × '+s.reps+(bw(s.w)?' at BW':' at '+fmt(cv(s))+' '+S.unit)+(s.machine?', '+esc(s.machine):'')+'</p>').join('');
   return '<div class="xc"'+(e.inactive?' style="opacity:.65"':'')+'><div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input type="text" '+d+' data-f="name" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
   '<span style="display:flex;gap:2px;flex-shrink:0"><button class="lnk" data-mv="-1" '+d+' aria-label="Move up" style="padding:4px 8px">↑</button><button class="lnk" data-mv="1" '+d+' aria-label="Move down" style="padding:4px 8px">↓</button><button class="x" data-rm="1" '+d+' aria-label="Remove" style="padding:4px 8px">✕</button></span></div>'+
-  '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div><label style="margin:0 0 2px;font-size:12px">Sets</label><input type="number" inputmode="numeric" '+d+' data-f="sets" value="'+e.sets+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Reps</label><input type="number" inputmode="numeric" '+d+' data-f="reps" value="'+e.reps+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Wt ('+S.unit+')</label><input type="number" inputmode="decimal" step="any" '+d+' data-f="w" value="'+fmt(cv(e))+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Machine</label><input type="text" '+d+' data-f="machine" value="'+esc(e.machine)+'" placeholder="Pin 7…" style="padding:6px"></div></div>'+
+  '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div><label style="margin:0 0 2px;font-size:12px">Sets</label><input type="number" inputmode="numeric" '+d+' data-f="sets" value="'+e.sets+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Reps</label><input type="number" inputmode="numeric" '+d+' data-f="reps" value="'+e.reps+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Wt ('+S.unit+')</label><input type="text" inputmode="decimal" '+d+' data-f="w" value="'+wi(cv(e))+'" placeholder="BW" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Machine</label><input type="text" '+d+' data-f="machine" value="'+esc(e.machine)+'" placeholder="Pin 7…" style="padding:6px"></div></div>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="unilateral"'+(e.unilateral?' checked':'')+'> Unilateral (sets done on each side)</label>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="inactive"'+(e.inactive?' checked':'')+'> Inactive (hide from Lifts, keep at bottom)</label>'+
   (h?'<details style="margin-top:4px"><summary style="font-size:12px">History</summary>'+h+'</details>':'')+'</div>';
@@ -234,13 +238,13 @@ function renderProg(){
   if(!ns.includes(pex))pex=ns[0];
   sel.innerHTML=ns.map(n=>'<option'+(n===pex?' selected':'')+'>'+esc(n)+'</option>').join('');
   const ss=S.log.filter(s=>s.ex===pex),PR=prIds(),prd=new Set(ss.filter(s=>PR.has(s.id)).map(s=>dkey(s.t)));
-  const prl=ss.filter(s=>PR.has(s.id)).sort((a,b)=>b.t-a.t).map(s=>'<p class="ex"><span class="badge">PR</span> '+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+cnt(s)+' × '+s.r+' at '+fmt(cv(s))+' '+S.unit+(s.uni?' (per side)':'')+'</p>').join('');
+  const prl=ss.filter(s=>PR.has(s.id)).sort((a,b)=>b.t-a.t).map(s=>'<p class="ex"><span class="badge">PR</span> '+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+cnt(s)+' × '+s.r+' at '+wl(cv(s))+(s.uni?' (per side)':'')+'</p>').join('');
   const days={};ss.forEach(s=>{const k=dkey(s.t);days[k]=Math.max(days[k]||0,e1(s))});
   const ks=Object.keys(days).sort(),vals=ks.map(k=>days[k]);
   let chart='<p class="empty">Log this lift on two different days to see a trend.</p>';
   if(ks.length>1){const lo=Math.min(...vals),hi=Math.max(...vals),rg=hi-lo||1,X=i=>30+i*(280/(ks.length-1)),Y=v=>130-((v-lo)/rg)*100;
     chart='<svg viewBox="0 0 320 160" role="img" aria-label="Estimated one-rep max by day"><line x1="30" y1="130" x2="310" y2="130" stroke="var(--line)"/><polyline points="'+vals.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'" fill="none" stroke="var(--acc)" stroke-width="3" stroke-linejoin="round"/>'+vals.map((v,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(v).toFixed(1)+'" r="'+(prd.has(ks[i])?6:4)+'" fill="'+(prd.has(ks[i])?'var(--pr)':'var(--acc)')+'"/>').join('')+'<text x="4" y="34" font-size="11" fill="var(--mute)">'+fmt(hi)+'</text><text x="4" y="134" font-size="11" fill="var(--mute)">'+fmt(lo)+'</text><text x="30" y="152" font-size="11" fill="var(--mute)">'+ks[0].slice(5)+'</text><text x="310" y="152" font-size="11" text-anchor="end" fill="var(--mute)">'+ks[ks.length-1].slice(5)+'</text></svg>'}
-  $('#pbody').innerHTML='<div class="stats"><div class="stat"><b>'+fmt(Math.max(...ss.map(cv)))+'</b><span>Heaviest ('+S.unit+')</span></div><div class="stat"><b>'+fmt(Math.max(...ss.map(e1)))+'</b><span>Est. 1RM ('+S.unit+')</span></div><div class="stat"><b>'+Math.round(ss.reduce((a,s)=>a+cv(s)*s.r*(s.n||1),0)).toLocaleString()+'</b><span>Total volume</span></div></div><div class="panel">'+chart+'</div>'+(prl?'<div class="panel pr"><h3>Personal records</h3>'+prl+'</div>':'')+'<p class="empty" style="font-size:13px">Estimated 1RM uses weight × (1 + reps ÷ 30). The chart shows your best each day; gold dots are PR days.</p>';
+  $('#pbody').innerHTML='<div class="stats"><div class="stat"><b>'+wi(Math.max(...ss.map(cv)))+'</b><span>Heaviest'+(ss.some(s=>!bw(cv(s)))?' ('+S.unit+')':'')+'</span></div><div class="stat"><b>'+fmt(Math.max(...ss.map(e1)))+'</b><span>'+(ss.every(s=>bw(cv(s)))?'Best reps':'Est. 1RM ('+S.unit+')')+'</span></div><div class="stat"><b>'+Math.round(ss.reduce((a,s)=>a+cv(s)*s.r*(s.n||1),0)).toLocaleString()+'</b><span>Total volume</span></div></div><div class="panel">'+chart+'</div>'+(prl?'<div class="panel pr"><h3>Personal records</h3>'+prl+'</div>':'')+'<p class="empty" style="font-size:13px">Estimated 1RM uses weight × (1 + reps ÷ 30). The chart shows your best each day; gold dots are PR days.</p>';
 }
 
 function renderHist(){
@@ -260,7 +264,7 @@ function renderHist(){
     const rn=rids.map(r=>r.name).join(', ');
     const date=new Date(ss.length?ss[0].t:rs[0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     return '<details class="panel day rd'+(ss.some(s=>PR.has(s.id))?' pr':'')+'" data-hd="'+k+'"'+((k in hs?hs[k]:i===0)?' open':'')+'><summary>'+date+(rn?', '+esc(rn):'')+'<small>'+sub.join('; ')+'</small></summary>'+
-      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<p class="ex"><b>'+esc(n)+'</b>'+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const c=cnt(s),w=cv(s);return c+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:'')+(s.uni?' (per side)':'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')}).join(', ')+'</p>'}).join('')+
+      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<p class="ex"><b>'+esc(n)+'</b>'+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const c=cnt(s),w=cv(s);return c+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:' at BW')+(s.uni?' (per side)':'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')}).join(', ')+'</p>'}).join('')+
       rs.map(r=>'<p class="ex"><b>Run</b><br>'+f2(r.d)+' mi in '+hms(r.s)+', '+mph(r.d,r.s).toFixed(2)+' mph, '+hms(r.s/r.d)+' per mile</p>').join('')+'</details>';
   }).join('');
 }
@@ -314,7 +318,7 @@ $('#work').addEventListener('click',e=>{
     if(l){x.w=l.w;x.u=l.u;x.reps=l.r;snap(x);save();render();toast('Target updated')}return}
   if(t.classList.contains('lg')){
     const row=t.closest('.wrow'),x=r.ex.find(q=>q.id===row.dataset.e);
-    const w=parseFloat(row.querySelector('.sw').value),rp=parseInt(row.querySelector('.sr').value,10);
+    const w=pw(row.querySelector('.sw').value),rp=parseInt(row.querySelector('.sr').value,10);
     if(!(w>=0)||!(rp>=1)){toast('Enter weight and at least 1 rep');return}
     const ps=row.dataset.ps==='1',sd=S.log.filter(l=>l.eid===x.id&&dkey(l.t)===dkey(Date.now())).reduce((a,s)=>a+cnt(s),0);
     const ns={id:uid(),t:Date.now(),rid:r.id,eid:x.id,ex:x.name,n:ps?(x.unilateral?2:1):(x.unilateral?x.sets*2:x.sets),uni:!!x.unilateral,w:w,r:rp,u:S.unit,machine:x.machine||''};if(ps)ns.ps=1;
