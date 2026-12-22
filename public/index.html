@@ -233,7 +233,7 @@ function exEditor(r,e,i){
   (h?'<details style="margin-top:4px"><summary style="font-size:12px">History</summary>'+h+'</details>':'')+'</div>';
 }
 function renderPlan(){
-  $('#rbody').innerHTML=S.routines.map(r=>'<details class="panel rd" data-rd="'+r.id+'"'+(openR.has(r.id)?' open':'')+'><summary>'+esc(r.name)+' <small>('+r.ex.length+' exercise'+(r.ex.length===1?'':'s')+')</small></summary><label style="margin-top:0">Routine name</label><input type="text" data-r="'+r.id+'" data-f="rname" value="'+esc(r.name)+'">'+r.ex.map((e,i)=>exEditor(r,e,i)).join('')+'<button class="add" data-addex="'+r.id+'">Add exercise</button></details>').join('')+'<button class="add" id="addr">Add routine</button><details class="panel rd"><summary>Sync</summary><p class="empty" style="font-size:14px;margin:4px 0 8px">Choose a passcode and enter the same one on each device to keep them in step. The first passcode you connect with becomes the passcode.</p><input type="password" id="sp" autocomplete="off" aria-label="Passcode" placeholder="Passcode" value="'+esc(pass)+'"><div class="acts"><button class="lnk" data-sync="on">Connect</button><button class="lnk" data-sync="off">Disconnect</button></div><p class="empty" id="sst" style="font-size:14px;margin:6px 0 0">'+esc(sync.msg||(pass?'Connected':'Not connected'))+'</p></details>';
+  $('#rbody').innerHTML=S.routines.map(r=>'<details class="panel rd" data-rd="'+r.id+'"'+(openR.has(r.id)?' open':'')+'><summary>'+esc(r.name)+' <small>('+r.ex.length+' exercise'+(r.ex.length===1?'':'s')+')</small></summary><label style="margin-top:0">Routine name</label><input type="text" data-r="'+r.id+'" data-f="rname" value="'+esc(r.name)+'">'+r.ex.map((e,i)=>exEditor(r,e,i)).join('')+'<button class="add" data-addex="'+r.id+'">Add exercise</button>'+(S.routines.length>1?'<div class="acts" style="justify-content:flex-end"><button class="x" data-delrt="'+r.id+'">Delete routine</button></div>':'')+'</details>').join('')+'<button class="add" id="addr">Add routine</button><details class="panel rd"><summary>Sync</summary><p class="empty" style="font-size:14px;margin:4px 0 8px">Choose a passcode and enter the same one on each device to keep them in step. The first passcode you connect with becomes the passcode.</p><input type="password" id="sp" autocomplete="off" aria-label="Passcode" placeholder="Passcode" value="'+esc(pass)+'"><div class="acts"><button class="lnk" data-sync="on">Connect</button><button class="lnk" data-sync="off">Disconnect</button></div><p class="empty" id="sst" style="font-size:14px;margin:6px 0 0">'+esc(sync.msg||(pass?'Connected':'Not connected'))+'</p></details>';
 }
 
 function renderProg(){
@@ -261,11 +261,11 @@ function renderHist(){
   $('#hbody').innerHTML=tot+keys.map((k,i)=>{
     const ss=days[k].l,rs=days[k].r,g={};
     ss.forEach(s=>(g[s.ex]=g[s.ex]||[]).push(s));
-    const rids=[...new Set(ss.map(s=>s.rid).filter(Boolean))].map(id=>byId(id)).filter(Boolean);
+    const rns=[...new Set(ss.map(s=>s.rid).filter(Boolean))].map(id=>(byId(id)||{}).name||(ss.find(s=>s.rid===id)||{}).rn).filter(Boolean);
     const sub=[];
     if(ss.length)sub.push(ss.reduce((a,s)=>a+(s.n||1),0)+' sets, '+Math.round(ss.reduce((a,s)=>a+cv(s)*s.r*(s.n||1),0)).toLocaleString()+' '+S.unit+' volume');
     if(rs.length)sub.push(f2(rs.reduce((a,r)=>a+r.d,0))+' mi run');
-    const rn=rids.map(r=>r.name).join(', ');
+    const rn=rns.join(', ');
     const date=new Date(ss.length?ss[0].t:rs[0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     return '<details class="panel day rd'+(ss.some(s=>PR.has(s.id))?' pr':'')+'" data-hd="'+k+'"'+((k in hs?hs[k]:i===0)?' open':'')+'><summary>'+date+(rn?', '+esc(rn):'')+'<small>'+sub.join('; ')+'</small></summary>'+
       Object.keys(g).map(n=>{const m=g[n][0].machine;return '<p class="ex"><b>'+esc(n)+'</b>'+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const c=cnt(s),w=cv(s);return c+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:' at BW')+(s.uni?' (per side)':'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')}).join(', ')+'</p>'}).join('')+
@@ -363,7 +363,11 @@ $('#rbody').addEventListener('pointerup',endDrag);$('#rbody').addEventListener('
 $('#rbody').addEventListener('click',e=>{
   const t=e.target,d=t.dataset;
   if(d.sync){syncBtn(d.sync);return}
-  if(t.id==='addr'){const nid=uid();openR.add(nid);S.routines.push({id:nid,name:'Routine '+(S.routines.length+1),ex:[]})}
+  if(t.id==='addr'){const nid=uid();openR.add(nid);let n=S.routines.length+1;while(S.routines.some(r=>r.name==='Routine '+n))n++;S.routines.push({id:nid,name:'Routine '+n,ex:[]})}
+  else if(d.delrt){const r=byId(d.delrt);if(!r||S.routines.length<2)return;
+    if(!confirm('Delete "'+r.name+'"'+(r.ex.length?' and its '+r.ex.length+' exercise'+(r.ex.length===1?'':'s'):'')+'? This can\'t be undone. Workouts already logged stay in History.'))return;
+    S.log.forEach(l=>{if(l.rid===r.id)l.rn=r.name}); // keeps the name in History
+    S.routines=S.routines.filter(q=>q!==r);openR.delete(r.id);if(!byId(S.cur))S.cur=S.routines[0].id;toast('Routine deleted')}
   else if(d.addex){const x={id:uid(),name:'',sets:3,reps:10,w:0,u:S.unit,machine:''};snap(x);byId(d.addex).ex.push(x)}
   else if(d.rm){const r=byId(d.r),i=r.ex.findIndex(q=>q.id===d.e);r.ex.splice(i,1)}
   else return;
