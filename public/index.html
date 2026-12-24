@@ -67,6 +67,7 @@ details p{margin:4px 0}
 svg{width:100%;height:auto;display:block}
 .day small{color:var(--mute)}
 .ex{margin:6px 0 0}
+.hrow{display:flex;align-items:flex-start;gap:8px}.hrow .ex{flex:1;min-width:0;overflow-wrap:anywhere}.hrow .x{flex:none;margin-top:2px}
 .skip,.skip b{color:#c62828}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .skip,:root:not([data-theme="light"]) .skip b{color:#ff7b72}}
 :root[data-theme="dark"] .skip,:root[data-theme="dark"] .skip b{color:#ff7b72}
@@ -300,8 +301,8 @@ function renderHist(){
     const rn=rns.join(', ');
     const date=new Date(ss.length?ss[0].t:rs[0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     return '<details class="panel day rd'+(ss.some(s=>PR.has(s.id))?' pr':'')+'" data-hd="'+k+'"'+((k in hs?hs[k]:i===0)?' open':'')+'><summary>'+date+(rn?', '+esc(rn):'')+'<small>'+sub.join('; ')+'</small></summary>'+
-      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<p class="ex"><b>'+esc(n)+'</b>'+(g[n].every(s=>s.oo)?' <small>One-off</small>':'')+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const c=cnt(s),w=cv(s);return c+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:' at BW')+(s.uni?' (per side)':'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')+(s.oo?' <button class="x" data-odel="'+s.id+'" aria-label="Delete '+esc(s.ex)+'" style="padding:2px 6px;font-size:13px">Delete</button>':'')}).join(', ')+'</p>'}).join('')+
-      rs.map(r=>'<p class="ex"><b>Run</b><br>'+f2(r.d)+' mi in '+hms(r.s)+', '+mph(r.d,r.s).toFixed(2)+' mph, '+hms(r.s/r.d)+' per mile</p>').join('')+'</details>';
+      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<div class="hrow"><p class="ex"><b>'+esc(n)+'</b>'+(g[n].every(s=>s.oo)?' <small>One-off</small>':'')+(m?' ('+esc(m)+')':'')+'<br>'+g[n].map(s=>{const c=cnt(s),w=cv(s);return c+' × '+s.r+(w>0.0001?' at '+fmt(w)+' '+S.unit:' at BW')+(s.uni?' (per side)':'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')}).join(', ')+'</p><button class="x" data-hx="'+esc(n)+'" aria-label="Delete '+esc(n)+'">Delete</button></div>'}).join('')+
+      rs.map(r=>'<div class="hrow"><p class="ex"><b>Run</b><br>'+f2(r.d)+' mi in '+hms(r.s)+', '+mph(r.d,r.s).toFixed(2)+' mph, '+hms(r.s/r.d)+' per mile</p><button class="x" data-hrun="'+r.id+'" aria-label="Delete run">Delete</button></div>').join('')+'<div class="acts" style="justify-content:flex-end;border-top:1px solid var(--line);padding-top:4px"><button class="x" data-hday="'+k+'">Delete day</button></div></details>';
   }).join('');
 }
 
@@ -369,7 +370,20 @@ $('#work').addEventListener('click',e=>{
 $('#obody').addEventListener('input',e=>{const t=e.target,d=t.dataset,x=drafts.find(q=>q.id===(d.od||d.e));if(!x)return;
   if(d.od)x.d=t.value&&t.value!==dkey(Date.now())?t.value:'';else if(d.f==='unilateral')x.unilateral=t.checked;else if(d.f){setField(x,d.f,t.value);delete x.hist}
   saveDrafts()});
-$('#hbody').addEventListener('click',e=>{const od=e.target.dataset.odel;if(od){const l=S.log.find(s=>s.id===od);if(l&&confirm('Delete "'+l.ex+'" from this day?')){S.log=S.log.filter(s=>s!==l);save();render();toast('Exercise deleted')}return}
+function histDelete(d,k){
+  if(d.hday){
+    const L=S.log.filter(s=>dkey(s.t)===k),n=new Set(L.map(s=>s.ex)).size,m=S.runs.filter(r=>dkey(r.t)===k).length,p=k.split('-').map(Number);
+    const what=[n?n+' exercise'+(n===1?'':'s'):'',m?m+' run'+(m===1?'':'s'):''].filter(Boolean).join(' and ');
+    if(!confirm('Delete '+new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+'? This removes '+what+' and can\'t be undone.'))return;
+    S.log=S.log.filter(s=>dkey(s.t)!==k);S.runs=S.runs.filter(r=>dkey(r.t)!==k);delete hs[k];toast('Day deleted');
+  }else{
+    hs[k]=true;
+    if(d.hrun){S.runs=S.runs.filter(r=>r.id!==d.hrun);toast('Run deleted')}
+    else{S.log=S.log.filter(s=>!(s.ex===d.hx&&dkey(s.t)===k));toast('Exercise deleted')}
+  }
+  save();render();
+}
+$('#hbody').addEventListener('click',e=>{const d0=e.target.dataset;if(d0.hx!==undefined||d0.hrun||d0.hday){histDelete(d0,e.target.closest('[data-hd]').dataset.hd);return}
   const sm=e.target.closest&&e.target.closest('summary');if(!sm)return;const d=sm.parentElement;if(d.dataset.hd)hs[d.dataset.hd]=!d.open});
 $('#rbody').addEventListener('toggle',e=>{const id=e.target.dataset&&e.target.dataset.rd;if(!id)return;e.target.open?openR.add(id):openR.delete(id)},true);
 $('#rbody').addEventListener('change',e=>{
