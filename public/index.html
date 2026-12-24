@@ -208,12 +208,16 @@ function prevSets(eid,today){const l=S.log.filter(s=>s.eid===eid&&dkey(s.t)<toda
 const OK='liftlog.oneoff';let drafts=[],oneOff=false; // oneOff: the One-off view is open instead of a routine
 try{const p=JSON.parse(localStorage.getItem(OK)||'[]');if(Array.isArray(p))drafts=p}catch(e){}
 const saveDrafts=()=>{try{localStorage.setItem(OK,JSON.stringify(drafts))}catch(e){}};
+function pastOneOffs(today,PR){
+  const g={};S.log.filter(l=>l.oo&&dkey(l.t)!==today).sort((a,b)=>a.t-b.t).forEach(s=>{const k=dkey(s.t);(g[k]=g[k]||[]).push(s)});
+  return Object.keys(g).sort().reverse().map(k=>'<div class="panel"><h3>'+new Date(g[k][0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+'</h3>'+g[k].map(s=>'<p class="ex"><b>'+esc(s.ex)+'</b>'+(s.machine?' ('+esc(s.machine)+')':'')+'<br>'+cnt(s)+' × '+s.r+' at '+wl(cv(s))+(s.uni?' (per side)':'')+(PR.has(s.id)?' <span class="badge">PR</span>':'')+'</p>').join('')+'</div>').join('');
+}
 function renderOneOff(){
   const today=dkey(Date.now()),PR=prIds();
   $('#obody').innerHTML=S.log.filter(l=>l.oo&&dkey(l.t)===today).map(s=>{const pr=PR.has(s.id);
     return '<div class="panel'+(pr?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(s.ex)+'</span>'+(s.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(s.machine)+'</span>':'')+'<span style="font-size:13px;color:var(--mute)">One-off</span></div>'+(pr?'<div class="prban">New personal record</div>':'')+'<div class="wrow done'+(pr?' pr':'')+'"><span class="v">✓ '+cnt(s)+' × '+s.r+' at '+wl(cv(s))+(s.uni?' (per side)':'')+'</span>'+(pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+s.id+'" aria-label="Undo" style="padding:4px 8px">Undo</button></div></div>'}).join('')+
   drafts.map(x=>'<div class="panel"><h3>One-off exercise</h3>'+exEditor({id:'oneoff'},x,0,true)+'<label for="od'+x.id+'">Date</label><input type="date" id="od'+x.id+'" data-od="'+x.id+'" max="'+today+'" value="'+(x.d||today)+'"><button class="lg" data-oolog="'+x.id+'" style="width:100%;margin-top:12px;padding:14px">Log exercise</button></div>').join('')+
-  '<button class="add" data-ooadd="1">Add one-off exercise</button>';
+  '<button class="add" data-ooadd="1">Add one-off exercise</button>'+pastOneOffs(today,PR);
 }
 function oneOffClick(d){
   if(d.ooadd){const x={id:uid(),name:'',sets:3,reps:10,w:0,u:S.unit,machine:''};drafts.push(x);saveDrafts();renderOneOff();const n=$('#obody [data-e="'+x.id+'"][data-f="name"]');if(n)n.focus();return true}
