@@ -73,7 +73,7 @@ svg{width:100%;height:auto;display:block}
 .flag{border-color:#c62828}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .flag{border-color:#ff7b72}}
 :root[data-theme="dark"] .flag{border-color:#ff7b72}
-#obody{margin-top:12px}#obody>.add{grid-column:1/-1;margin-top:0}.xc.one{padding-left:14px;margin-top:8px}
+#obody>.add{grid-column:1/-1;margin-top:0}.xc.one{padding-left:14px;margin-top:8px}
 #wbody,#obody,#hbody,#rbody,#rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
 #wbody>.panel,#obody>.panel,#hbody>.panel,#rbody>.panel,#rlist>.panel{margin-bottom:0}
 #wbody>.empty,#hbody>.empty,#hbody>.stats,#rlist>.empty,#rlist>.stats,#rbody>#addr,#rbody>.panel:nth-last-child(-n+2){grid-column:1/-1}
@@ -205,7 +205,7 @@ function lastDone(r){const t=routineDate(r);return t?' ('+new Date(t).toLocaleDa
 function prevSets(eid,today){const l=S.log.filter(s=>s.eid===eid&&dkey(s.t)<today);if(!l.length)return[];const d=dkey(Math.max(...l.map(s=>s.t))),o=[];l.filter(s=>dkey(s.t)===d).sort((a,b)=>a.t-b.t).forEach(s=>{for(let i=0;i<cnt(s);i++)o.push({w:cv(s),r:s.r})});return o}
 // One-off exercises: logged for a day without belonging to a routine (log entries have oo:1 and rid null).
 // Unfinished cards stay on this device until logged or removed.
-const OK='liftlog.oneoff';let drafts=[];
+const OK='liftlog.oneoff';let drafts=[],oneOff=false; // oneOff: the One-off view is open instead of a routine
 try{const p=JSON.parse(localStorage.getItem(OK)||'[]');if(Array.isArray(p))drafts=p}catch(e){}
 const saveDrafts=()=>{try{localStorage.setItem(OK,JSON.stringify(drafts))}catch(e){}};
 function renderOneOff(){
@@ -229,8 +229,9 @@ function oneOffClick(d){
   save();render();return true;
 }
 function renderWork(){
-  renderOneOff();
-  $('#rts').innerHTML=S.routines.map((r,i)=>({r,i,t:routineDate(r)})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(r.id===S.cur)+'">'+esc(r.name)+lastDone(r)+'</button>').join('');
+  $('#wbody').hidden=oneOff;$('#obody').hidden=!oneOff;
+  $('#rts').innerHTML='<button data-oo="1" aria-pressed="'+oneOff+'">One-off</button>'+S.routines.map((r,i)=>({r,i,t:routineDate(r)})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(!oneOff&&r.id===S.cur)+'">'+esc(r.name)+lastDone(r)+'</button>').join('');
+  if(oneOff){renderOneOff();return}
   const r=byId(S.cur),today=dkey(Date.now()),PR=prIds();
   const ax=r.ex.filter(e=>!e.inactive);
   if(!ax.length){$('#wbody').innerHTML='<p class="empty">No active exercises in this routine. Add or reactivate them under Routines, with sets, reps, weight and machine settings.</p>';return}
@@ -342,8 +343,9 @@ $('#unit').addEventListener('click',()=>{S.unit=S.unit==='lb'?'kg':'lb';persist(
 
 $('#work').addEventListener('click',e=>{
   const t=e.target,d=t.dataset,r=byId(S.cur);
+  if(d.oo){oneOff=true;render();return}
   if(oneOffClick(d))return;
-  if(d.rt){S.cur=d.rt;persist();render();return}
+  if(d.rt){oneOff=false;S.cur=d.rt;persist();render();return}
   if(d.del){S.log=S.log.filter(s=>s.id!==d.del);save();render();toast('Set deleted');return}
   if(d.perset){const x=r.ex.find(q=>q.id===d.perset);x.perSet=!x.perSet;save();render();return}
   if(d.adopt){const x=r.ex.find(q=>q.id===d.adopt),l=S.log.filter(s=>s.eid===x.id&&dkey(s.t)===dkey(Date.now())).pop();
