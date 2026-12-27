@@ -246,7 +246,8 @@ function renderWork(){
     const sd=done.reduce((a,s)=>a+cnt(s),0),per=!!e.perSet||done.some(s=>s.ps),prev=per?prevSets(e.id,today):[],pk=prev[sd];
     const w0=pk?wi(pk.w):last?wi(cv(last)):wi(cv(e)),r0=pk?pk.r:last?last.r:e.reps;
     const hit=done.some(s=>PR.has(s.id));
-    const doneRow=done.map((s,i)=>{const pr=PR.has(s.id);return '<div class="wrow done'+(pr?' pr':'')+'"><span class="v">✓ '+(s.ps?'Set '+(i+1)+': '+s.r+' reps':cnt(s)+' × '+s.r)+(bw(s.w)?' at BW':' at '+fmt(cv(s))+' '+S.unit)+(s.uni?' (per side)':'')+'</span>'+(pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+s.id+'" aria-label="Undo" style="padding:4px 8px">Undo</button>'+(!per&&i===done.length-1?'<button class="lnk" data-adopt="'+e.id+'" style="padding:4px 6px;font-size:13px">Save as target</button>':'')+'</div>'}).join('');
+    const prSet=done.filter(s=>PR.has(s.id)).pop(); // with sets logged one by one, the best PR set can become the target
+    const doneRow=done.map((s,i)=>{const pr=PR.has(s.id);return '<div class="wrow done'+(pr?' pr':'')+'"><span class="v">✓ '+(s.ps?'Set '+(i+1)+': '+s.r+' reps':cnt(s)+' × '+s.r)+(bw(s.w)?' at BW':' at '+fmt(cv(s))+' '+S.unit)+(s.uni?' (per side)':'')+'</span>'+(pr?'<span class="badge">PR</span>':'')+'<button class="x" data-del="'+s.id+'" aria-label="Undo" style="padding:4px 8px">Undo</button>'+((per?s===prSet:i===done.length-1)?'<button class="lnk" data-adopt="'+e.id+'" data-sid="'+s.id+'" style="padding:4px 6px;font-size:13px">Save as target</button>':'')+'</div>'}).join('');
     const showIn=per?sd<e.sets:!done.length;
     const inputRow=showIn?(per?'<p class="best" style="margin:6px 0 0">Set '+(sd+1)+' of '+e.sets+(e.unilateral?', each side':'')+'</p>':'')+'<div class="wrow" data-e="'+e.id+'"'+(per?' data-ps="1"':'')+'><input class="sw" type="text" inputmode="decimal" value="'+w0+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+r0+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" style="padding:8px 14px;font-size:14px">'+(per?'Log set':'Done')+'</button></div>':'';
     const skip=ow.has(e.id);
@@ -353,7 +354,7 @@ $('#work').addEventListener('click',e=>{
   if(d.rt){oneOff=false;S.cur=d.rt;persist();render();return}
   if(d.del){S.log=S.log.filter(s=>s.id!==d.del);save();render();toast('Set deleted');return}
   if(d.perset){const x=r.ex.find(q=>q.id===d.perset);x.perSet=!x.perSet;save();render();return}
-  if(d.adopt){const x=r.ex.find(q=>q.id===d.adopt),l=S.log.filter(s=>s.eid===x.id&&dkey(s.t)===dkey(Date.now())).pop();
+  if(d.adopt){const x=r.ex.find(q=>q.id===d.adopt),l=S.log.find(s=>s.id===d.sid);
     if(l){x.w=l.w;x.u=l.u;x.reps=l.r;snap(x);save();render();toast('Target updated')}return}
   if(t.classList.contains('lg')){
     const row=t.closest('.wrow'),x=r.ex.find(q=>q.id===row.dataset.e);
