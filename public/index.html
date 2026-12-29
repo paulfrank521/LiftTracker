@@ -567,9 +567,9 @@ function plateText(name,w){
   const lb=S.unit==='kg'?w/0.45359237:w,bar=/barbell/i.test(name),head='<b>'+fmt(lb)+' lb'+(S.unit==='kg'?' ('+fmt(w)+' kg)':'')+'</b>';
   if(bw(w))return '<b>Bodyweight</b>No plates needed';
   if(bar&&lb<BAR-0.05)return head+'Lighter than the 45 lb bar';
-  const load=bar?(lb-BAR)/2:lb,q=plateList(load);
+  const load=(bar?lb-BAR:lb)/2,q=plateList(load); // always split equally between the two sides
   if(bar&&load<0.05)return head+'Just the 45 lb bar';
-  return head+(bar?'45 lb bar, then on each side:<br>':'')+(q.txt||'No plates fit')+(q.left?'<br>'+fmt(q.left*(bar?2:1))+' lb can\'t be made with these plates':'');
+  return head+(bar?'45 lb bar, then on each side:<br>':'On each side:<br>')+(q.txt||'No plates fit')+(q.left?'<br>'+fmt(q.left*2)+' lb can\'t be made with these plates':'');
 }
 function closePlates(){const el=$('.plates');if(el)el.remove()}
 function showPlates(card,target){
