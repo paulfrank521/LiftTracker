@@ -248,11 +248,17 @@ function rowVals(row){const w=pw(row.querySelector('input').value),r=parseInt(ro
 function setRow(data,i,w,r,done,pr,end){
   return '<div class="wrow srow'+(done?' done':'')+(pr?' pr':'')+'" '+data+'><span class="n">'+(done?'✓':'')+(i+1)+'</span><input class="sw" type="text" inputmode="decimal" value="'+wi(w)+'" aria-label="Set '+(i+1)+' weight"><span class="u">×</span><input class="sr" type="number" inputmode="numeric" value="'+r+'" aria-label="Set '+(i+1)+' reps"><span class="end"><span class="badge"'+(pr?'':' hidden')+'>PR</span>'+end+'</span></div>';
 }
+const same=L=>L.every(q=>Math.abs(q.w-L[0].w)<0.05&&q.r===L[0].r);
+// One row for all sets unless the exercise is set to "each set", a set was added today, or the logged sets differ.
+const uniform=(e,m)=>{const L=m.rows.filter(x=>x.s);return !L.length||(L.length===e.sets&&same(L))};
+const eachSet=(e,m)=>!!e.perSet||pendOf(e.id).add>0||!uniform(e,m);
+// What the single row shows before logging: a value typed today, otherwise the target.
+function quickVals(e){const o=pendOf(e.id).v[0]||{};return{w:o.w!=null?cv(o):cv(e),r:o.r!=null?o.r:e.reps}}
 // Links under the rows: make a logged set the target, or keep an added number of sets.
 function targetLinks(e,m,PR){
   const L=m.rows.map((x,i)=>({x:x,i:i})).filter(o=>o.x.s),o=L.filter(q=>PR.has(q.x.s.id)).pop()||L[L.length-1];
   const diff=o&&(Math.abs(o.x.w-cv(e))>0.05||o.x.r!==e.reps);
-  return (diff?'<button class="lnk" data-adopt="'+e.id+'" data-sid="'+o.x.s.id+'">Save set '+(o.i+1)+' as target ('+o.x.r+' at '+wl(o.x.w)+')</button>':'')+
+  return (diff?'<button class="lnk" data-adopt="'+e.id+'" data-sid="'+o.x.s.id+'">Save '+(eachSet(e,m)?'set '+(o.i+1):'')+' as target ('+o.x.r+' at '+wl(o.x.w)+')</button>':'')+
     (m.logged>e.sets?'<button class="lnk" data-keep="'+e.id+'" data-n="'+m.logged+'">Make '+m.logged+' sets the target</button>':'');
 }
 // Refresh a card in place after typing, so the keyboard and the next tap are not lost.
@@ -275,21 +281,26 @@ function pastOneOffs(today,PR){
   const g={};S.log.filter(l=>l.oo&&dkey(l.t)!==today).sort((a,b)=>a.t-b.t).forEach(s=>{const k=dkey(s.t);(g[k]=g[k]||[]).push(s)});
   return Object.keys(g).sort().reverse().map(k=>'<div class="panel"><h3>'+new Date(g[k][0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+'</h3>'+[...new Set(g[k].map(s=>s.ex))].map(n=>{const m=g[k].filter(s=>s.ex===n);return '<p class="ex"><b>'+esc(n)+'</b>'+(m[0].machine?' ('+esc(m[0].machine)+')':'')+'<br>'+setText(m,PR)+'</p>'}).join('')+'</div>').join('');
 }
-function draftVals(x){const out=[];let cw=x.w,cr=x.reps;const L=x.list||[];
+function draftVals(x){const out=[];let cw=x.w,cr=x.reps;const L=x.each?x.list||[]:[];
   for(let i=0;i<x.sets;i++){const o=L[i]||{};if(o.w!=null)cw=cv(o);else if(!i)cw=cv(x);if(o.r!=null)cr=o.r;out.push({w:cw,r:cr})}return out}
+const openOO=new Set();
 const draftRows=x=>draftVals(x).map((v,i)=>setRow('data-os="'+x.id+'" data-i="'+i+'"',i,v.w,v.r,false,false,'')).join('');
 function renderOneOff(){
   const today=dkey(Date.now()),PR=prIds(),g={};
   S.log.filter(l=>l.oo&&dkey(l.t)===today).sort((a,b)=>a.t-b.t).forEach(s=>(g[s.g||s.id]=g[s.g||s.id]||[]).push(s));
   $('#obody').innerHTML=Object.keys(g).map(k=>{const L=g[k],s0=L[0],hit=L.some(s=>PR.has(s.id));let n=0;
-    const rows=L.map(s=>{let o='';for(let j=0;j<cnt(s);j++)o+=setRow('data-oid="'+s.id+'" data-j="'+j+'"',n++,cv(s),s.r,true,PR.has(s.id),'<button class="x" data-oundo="'+s.id+'" data-j="'+j+'" aria-label="Undo set" style="padding:4px 8px">Undo</button>');return o}).join('');
-    return '<div class="panel'+(hit?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(s0.ex)+'</span>'+(s0.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(s0.machine)+'</span>':'')+'<span style="font-size:13px;color:var(--mute)">One-off · '+S.unit+(s0.uni?' · each side':'')+'</span></div>'+(hit?'<div class="prban">New personal record</div>':'')+rows+'<button class="add" data-oomore="'+k+'" style="margin-top:6px;padding:8px">Add set</button></div>'}).join('')+
-  drafts.map(x=>'<div class="panel"><h3>One-off exercise</h3>'+exEditor({id:'oneoff'},x,0,true)+'<label>Sets ('+S.unit+' × reps)</label><div data-rows="'+x.id+'">'+draftRows(x)+'</div><button class="add" data-osadd="'+x.id+'" style="margin-top:6px;padding:8px">Add set</button><label for="od'+x.id+'">Date</label><input type="date" id="od'+x.id+'" data-od="'+x.id+'" max="'+today+'" value="'+(x.d||today)+'"><button class="lg" data-oolog="'+x.id+'" style="width:100%;margin-top:12px;padding:14px">Log exercise</button></div>').join('')+
+    const vals=L.map(s=>({w:cv(s),r:s.r})),alike=same(vals),each=!alike||openOO.has(k),sets=L.reduce((a,s)=>a+cnt(s),0);
+    const rows=!each?'<div class="wrow done'+(hit?' pr':'')+'"><span class="v">✓ '+sets+' × '+s0.r+' at '+wl(cv(s0))+(s0.uni?' (per side)':'')+'</span>'+(hit?'<span class="badge">PR</span>':'')+'<button class="x" data-ooundo="'+k+'" style="padding:4px 8px">Undo</button></div>':L.map(s=>{let o='';for(let j=0;j<cnt(s);j++)o+=setRow('data-oid="'+s.id+'" data-j="'+j+'"',n++,cv(s),s.r,true,PR.has(s.id),'<button class="x" data-oundo="'+s.id+'" data-j="'+j+'" aria-label="Undo set" style="padding:4px 8px">Undo</button>');return o}).join('');
+    return '<div class="panel'+(hit?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(s0.ex)+'</span>'+(s0.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(s0.machine)+'</span>':'')+'<span style="font-size:13px;color:var(--mute)">One-off · '+S.unit+(s0.uni?' · each side':'')+'</span></div>'+(hit?'<div class="prban">New personal record</div>':'')+rows+'<div class="links"><button class="lnk" data-oomore="'+k+'">+ Add set</button>'+(alike?'<button class="lnk" data-ooeach="'+k+'">'+(each?'Same for all sets':'Change each set')+'</button>':'')+'</div></div>'}).join('')+
+  drafts.map(x=>'<div class="panel"><h3>One-off exercise</h3>'+exEditor({id:'oneoff'},x,0,true)+(x.each?'<label>Sets ('+S.unit+' × reps)</label><div data-rows="'+x.id+'">'+draftRows(x)+'</div><button class="add" data-osadd="'+x.id+'" style="margin-top:6px;padding:8px">Add set</button>':'')+'<button class="lnk" data-oeach="'+x.id+'" style="padding:6px 0;font-size:13px">'+(x.each?'Same for all sets':'Change each set')+'</button><label for="od'+x.id+'">Date</label><input type="date" id="od'+x.id+'" data-od="'+x.id+'" max="'+today+'" value="'+(x.d||today)+'"><button class="lg" data-oolog="'+x.id+'" style="width:100%;margin-top:12px;padding:14px">Log exercise</button></div>').join('')+
   '<button class="add" data-ooadd="1">Add one-off exercise</button>'+pastOneOffs(today,PR);
 }
 function oneOffClick(d){
   if(d.ooadd){const x={id:uid(),name:'',sets:3,reps:10,w:0,u:S.unit,machine:''};drafts.push(x);saveDrafts();renderOneOff();const n=$('#obody [data-e="'+x.id+'"][data-f="name"]');if(n)n.focus();return true}
   if(d.rm&&d.r==='oneoff'){drafts=drafts.filter(q=>q.id!==d.e);saveDrafts();renderOneOff();return true}
+  if(d.oeach){const x=drafts.find(q=>q.id===d.oeach);x.each=!x.each;saveDrafts();renderOneOff();return true}
+  if(d.ooeach){openOO.has(d.ooeach)?openOO.delete(d.ooeach):openOO.add(d.ooeach);renderOneOff();return true}
+  if(d.ooundo){S.log=S.log.filter(l=>(l.g||l.id)!==d.ooundo);save();render();toast('Sets deleted');return true}
   if(d.osadd){const x=drafts.find(q=>q.id===d.osadd);x.sets++;saveDrafts();renderOneOff();return true}
   if(d.oundo){const s=S.log.find(l=>l.id===d.oundo);if(s){const u=split(s)[+d.j];S.log=S.log.filter(l=>l!==u);save();render();toast('Set deleted')}return true}
   if(d.oomore){const L=S.log.filter(l=>(l.g||l.id)===d.oomore).sort((a,b)=>a.t-b.t),s=L[L.length-1];
@@ -316,13 +327,25 @@ function renderWork(){
   $('#wbody').innerHTML=ax.map(e=>{
     const m=model(e),total=m.rows.length,left=total-m.logged,skip=ow.has(e.id);
     const hit=m.rows.some(x=>x.s&&PR.has(x.s.id));
-    const rows=m.rows.map((x,i)=>setRow('data-e="'+e.id+'" data-i="'+i+'"',i,x.w,x.r,!!x.s,!!x.s&&PR.has(x.s.id),
-      x.s?'<button class="x" data-undo="'+e.id+'" data-i="'+i+'" style="padding:4px 8px">Undo</button>'
-      :(i===total-1&&i>=e.sets?'<button class="x" data-rmset="'+e.id+'" aria-label="Remove added set" style="padding:4px 8px">✕</button>':'')+'<button class="lg" data-log="'+e.id+'" data-i="'+i+'">Log</button>')).join('');
+    const each=eachSet(e,m);let body,links='';
+    if(each){
+      body=m.rows.map((x,i)=>setRow('data-e="'+e.id+'" data-i="'+i+'"',i,x.w,x.r,!!x.s,!!x.s&&PR.has(x.s.id),
+        x.s?'<button class="x" data-undo="'+e.id+'" data-i="'+i+'" style="padding:4px 8px">Undo</button>'
+        :(i===total-1&&i>=e.sets?'<button class="x" data-rmset="'+e.id+'" aria-label="Remove added set" style="padding:4px 8px">✕</button>':'')+'<button class="lg" data-log="'+e.id+'" data-i="'+i+'">Log</button>')).join('');
+      links=(left>1?'<button class="lnk" data-logall="'+e.id+'">Log all '+left+' sets</button>':'')+(uniform(e,m)?'<button class="lnk" data-perset="'+e.id+'">Same for all sets</button>':'');
+    }else if(m.logged){
+      const x=m.rows[0];
+      body='<div class="wrow done'+(hit?' pr':'')+'"><span class="v">✓ '+m.logged+' × '+x.r+' at '+wl(x.w)+(e.unilateral?' (per side)':'')+'</span>'+(hit?'<span class="badge">PR</span>':'')+'<button class="x" data-undoall="'+e.id+'" style="padding:4px 8px">Undo</button></div>';
+      links='<button class="lnk" data-perset="'+e.id+'">Change each set</button>';
+    }else{
+      const q=quickVals(e);
+      body='<div class="wrow" data-quick="'+e.id+'"><input class="sw" type="text" inputmode="decimal" value="'+wi(q.w)+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+q.r+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" data-logq="'+e.id+'" style="padding:8px 14px;font-size:14px">Log</button></div>';
+      links='<button class="lnk" data-perset="'+e.id+'">Change each set</button>';
+    }
     const sub=(e.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(e.machine)+'</span> ':'')+'<span style="font-size:13px;color:var(--mute)">'+e.sets+' × '+e.reps+' · '+wl(cv(e))+(e.unilateral?' each side':'')+'</span>';
-    const varied=m.prev.some(p=>Math.abs(p.w-m.prev[0].w)>0.05);
-    return '<div class="panel'+(skip?' flag':'')+(hit?' pr':'')+'" data-card="'+e.id+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div><div class="prban"'+(hit?'':' hidden')+'>New personal record</div>'+(varied?'<p class="best">Last time: '+m.prev.map(p=>wi(p.w)).join(', ')+' '+S.unit+'</p>':'')+rows+
-      '<div class="links"><button class="lnk" data-addset="'+e.id+'">+ Add set</button>'+(left>1?'<button class="lnk" data-logall="'+e.id+'">Log all '+left+' sets</button>':'')+'<span class="tl" style="display:contents">'+targetLinks(e,m,PR)+'</span></div></div>';
+    const varied=each&&m.prev.some(p=>Math.abs(p.w-m.prev[0].w)>0.05);
+    return '<div class="panel'+(skip?' flag':'')+(hit?' pr':'')+'" data-card="'+e.id+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div><div class="prban"'+(hit?'':' hidden')+'>New personal record</div>'+(varied?'<p class="best">Last time: '+m.prev.map(p=>wi(p.w)).join(', ')+' '+S.unit+'</p>':'')+body+
+      '<div class="links"><button class="lnk" data-addset="'+e.id+'">+ Add set</button>'+links+'<span class="tl" style="display:contents">'+targetLinks(e,m,PR)+'</span></div></div>';
   }).join('');
 }
 
@@ -426,14 +449,21 @@ $('#work').addEventListener('click',e=>{
   if(d.oo){oneOff=true;render();return}
   if(oneOffClick(d))return;
   if(d.rt){oneOff=false;S.cur=d.rt;persist();render();return}
-  const eid=d.log||d.logall||d.undo||d.addset||d.rmset||d.adopt||d.keep;if(!eid)return;
+  const eid=d.log||d.logq||d.logall||d.undo||d.undoall||d.addset||d.rmset||d.adopt||d.keep||d.perset;if(!eid)return;
   const x=r.ex.find(q=>q.id===eid);
   if(d.adopt){const l=S.log.find(s=>s.id===d.sid);if(l){x.w=l.w;x.u=l.u;x.reps=l.r;snap(x);save();render();toast('Target updated')}return}
   const p=pendOf(eid),m=model(x),total=m.rows.length;
   if(d.keep){x.sets=+d.n;p.add=0;snap(x);savePend();save();render();toast('Target updated');return}
   if(d.addset){p.add=total+1-x.sets;savePend();render();return}
   if(d.rmset){delete p.v[total-1];p.add=Math.max(0,total-1-x.sets);savePend();render();return}
+  if(d.perset){
+    if(eachSet(x,m)){x.perSet=false;p.add=0;const v=p.v[0];p.v=v?{0:v}:{}}else x.perSet=true;
+    savePend();save();render();return}
   p.add=Math.max(0,total-x.sets);stamp(eid);
+  if(d.undoall){const q=m.rows[0];p.v={0:{w:q.w,u:S.unit,r:q.r}};const ids=new Set(todayOf(eid).map(s=>s.id));S.log=S.log.filter(s=>!ids.has(s.id));savePend();save();render();toast('Sets deleted');return}
+  if(d.logq){const v=rowVals(t.closest('[data-quick]'));if(!v){toast('Enter weight and at least 1 rep');return}
+    let hit=false;for(let i=0;i<x.sets;i++)hit=logSet(r,x,i,v.w,v.r)||hit;
+    toast(hit?'New personal best':'Exercise done');savePend();save();render();return}
   if(d.undo){const i=+d.i,u=placed(eid)[i];if(u){p.v[i]={w:u.s.w,u:u.s.u,r:u.s.r};S.log=S.log.filter(s=>s!==u.s)}savePend();save();render();toast('Set deleted');return}
   const rows=[...t.closest('[data-card]').querySelectorAll('.srow')];
   const todo=(d.logall?m.rows.map((q,i)=>i).filter(i=>!m.rows[i].s):[+d.i]).map(i=>({i:i,v:rowVals(rows[i])}));
@@ -444,9 +474,13 @@ $('#work').addEventListener('click',e=>{
 });
 $('#work').addEventListener('change',e=>{
   const t=e.target,row=t.closest('.srow'),d=t.dataset;
+  const q=t.closest('[data-quick]');
+  if(q){const x=byId(S.cur).ex.find(z=>z.id===q.dataset.quick),isW=t.classList.contains('sw'),val=isW?pw(t.value):parseInt(t.value,10);
+    if(isW?val>=0:val>=1){const p=pendOf(x.id),o=p.v[0]=p.v[0]||{};if(isW){o.w=val;o.u=S.unit}else o.r=val;savePend()}
+    return}
   if(!row){ // a field of an unlogged one-off changed: bring its set rows up to date
     const x=drafts.find(q=>q.id===d.e);if(!x)return;
-    const box=$('#obody [data-rows="'+x.id+'"]'),v=draftVals(x);
+    const box=$('#obody [data-rows="'+x.id+'"]'),v=draftVals(x);if(!box)return;
     if(box.children.length!==v.length)box.innerHTML=draftRows(x);
     else v.forEach((q,i)=>{const [a,b]=box.children[i].querySelectorAll('input');a.value=wi(q.w);b.value=q.r});
     return}
