@@ -51,11 +51,14 @@ textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-rad
 .plates{position:absolute;z-index:30;max-width:min(320px,calc(100vw - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;box-shadow:0 10px 26px rgba(0,0,0,.35);font-size:14px}
 .plates b{display:block;font:700 22px/1.2 "Barlow Condensed","Arial Narrow",sans-serif}
 .set input{width:76px;text-align:center;font:700 22px/1 "Barlow Condensed","Arial Narrow",sans-serif;padding:8px 2px}
-.exn{font-weight:700;font-size:15px}.exn.skip{color:var(--del)}
+.exn{font-weight:700;font-size:15px}
 .wrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .wrow .v{font:600 15px/1 "Barlow Condensed","Arial Narrow",sans-serif;flex:1}
 .wrow.pr .v{color:var(--pr)}
 .lg{border:0;background:var(--acc);color:var(--accink);border-radius:10px;padding:11px 16px;font-weight:600;margin-left:auto}
+.al{flex:none;margin-left:auto;width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute);font:700 18px/1 Barlow,system-ui,sans-serif}
+.al[aria-pressed="true"]{background:#c62828;border-color:#c62828;color:#fff}
+.al+.lg,.al+.x{margin-left:0}
 .badge{background:var(--prbg);color:var(--pr);font-size:12px;font-weight:600;border-radius:6px;padding:2px 8px}
 .panel.pr{border:2px solid var(--pr);background:linear-gradient(var(--prbg),var(--surf) 90px)}
 .prban{background:var(--pr);color:var(--surf);font:700 15px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.04em;text-transform:uppercase;border-radius:8px;padding:5px 10px;margin:6px 0}
@@ -76,12 +79,6 @@ svg{width:100%;height:auto;display:block}
 .day small{color:var(--mute)}
 .ex{margin:6px 0 0}
 .hrow{display:flex;align-items:flex-start;gap:8px}.hrow .ex{flex:1;min-width:0;overflow-wrap:anywhere}.hrow .x{flex:none;margin-top:2px}
-.skip,.skip b{color:#c62828}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .skip,:root:not([data-theme="light"]) .skip b{color:#ff7b72}}
-:root[data-theme="dark"] .skip,:root[data-theme="dark"] .skip b{color:#ff7b72}
-.flag{border-color:#c62828}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .flag{border-color:#ff7b72}}
-:root[data-theme="dark"] .flag{border-color:#ff7b72}
 #obody>.add{grid-column:1/-1;margin-top:0}.xc.one{padding-left:14px;margin-top:8px}
 #wbody,#obody,#hbody,#rbody,#rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
 #wbody>.panel,#obody>.panel,#hbody>.panel,#rbody>.panel,#rlist>.panel{margin-bottom:0}
@@ -185,16 +182,6 @@ function setTab(t){tab=t;
   ['work','plan','prog','hist','runs'].forEach(id=>$('#'+id).hidden=id!==t);render()}
 
 const setsAt=(e,end)=>{const h=(e.hist||[]).filter(x=>x.t<end).pop();return h?Math.min(h.sets,e.sets):e.sets};
-function owed(r){
-  const today=dkey(Date.now()),L=S.log.filter(l=>l.rid===r.id);
-  const prev=L.map(l=>dkey(l.t)).filter(k=>k<today).sort();
-  if(!prev.length)return new Set();
-  const last=prev[prev.length-1],p=last.split('-').map(Number),end=new Date(p[0],p[1]-1,p[2]+1).getTime();
-  const did=new Set(r.ex.filter(e=>{const ds=L.filter(l=>l.eid===e.id&&dkey(l.t)===last);return ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=setsAt(e,end))}).map(e=>e.id));
-  const skipT=new Date(p[0],p[1]-1,p[2]+1).getTime();
-  const completedSince=new Set(L.filter(l=>l.t>=skipT).map(l=>l.eid));
-  return new Set(r.ex.filter(e=>!e.inactive&&(e.w>0||e.name)&&!did.has(e.id)&&!completedSince.has(e.id)&&e.hist&&e.hist[0]&&e.hist[0].t<end).map(e=>e.id));
-}
 // Date a routine was last done. A day with 2+ skipped exercises doesn't count until those are made up;
 // then the date moves to when the last missing one was completed.
 function routineDate(r){
@@ -324,28 +311,30 @@ function renderWork(){
   const r=byId(S.cur),today=dkey(Date.now()),PR=prIds();
   const ax=r.ex.filter(e=>!e.inactive);
   if(!ax.length){$('#wbody').innerHTML='<p class="empty">No active exercises in this routine. Add or reactivate them under Routines, with sets, reps, weight and machine settings.</p>';return}
-  const ow=owed(r);
   $('#wbody').innerHTML=ax.map(e=>{
-    const m=model(e),total=m.rows.length,left=total-m.logged,skip=ow.has(e.id);
+    const m=model(e),total=m.rows.length,left=total-m.logged;
     const hit=m.rows.some(x=>x.s&&PR.has(x.s.id));
     const each=eachSet(e);let body,links='';
+    const al='<button class="al" data-alert="'+e.id+'" aria-pressed="'+!!e.alert+'" aria-label="Flag '+esc(e.name||'exercise')+'">!</button>';
+    // set-by-set view has one toggle: on the next set to log, or the last set once all are logged
+    const next=m.rows.findIndex(x=>!x.s),alAt=next<0?total-1:next;
     if(each){
       body=m.rows.map((x,i)=>setRow('data-e="'+e.id+'" data-i="'+i+'"',i,x.w,x.r,!!x.s,!!x.s&&PR.has(x.s.id),
-        x.s?'<button class="x" data-undo="'+e.id+'" data-i="'+i+'" style="padding:4px 8px">Undo</button>'
-        :(i===total-1&&i>=e.sets?'<button class="x" data-rmset="'+e.id+'" aria-label="Remove added set" style="padding:4px 8px">✕</button>':'')+'<button class="lg" data-log="'+e.id+'" data-i="'+i+'">Log</button>')).join('');
+        (i===alAt?al:'')+(x.s?'<button class="x" data-undo="'+e.id+'" data-i="'+i+'" style="padding:4px 8px">Undo</button>'
+        :(i===total-1&&i>=e.sets?'<button class="x" data-rmset="'+e.id+'" aria-label="Remove added set" style="padding:4px 8px">✕</button>':'')+'<button class="lg" data-log="'+e.id+'" data-i="'+i+'">Log</button>'))).join('');
       links=(left>1?'<button class="lnk" data-logall="'+e.id+'">Log all '+left+' sets</button>':'')+'<button class="lnk" data-perset="'+e.id+'">Done</button>';
       links='<button class="lnk" data-addset="'+e.id+'">+ Add set</button>'+links;
     }else if(m.logged){
-      body='<div class="wrow done'+(hit?' pr':'')+'"><span class="v">✓ '+setText(m.rows.filter(x=>x.s).map(x=>x.s),PR)+(m.logged<e.sets?' ('+m.logged+' of '+e.sets+' sets)':'')+'</span><button class="x" data-undoall="'+e.id+'" style="padding:4px 8px">Undo</button></div>';
+      body='<div class="wrow done'+(hit?' pr':'')+'"><span class="v">✓ '+setText(m.rows.filter(x=>x.s).map(x=>x.s),PR)+(m.logged<e.sets?' ('+m.logged+' of '+e.sets+' sets)':'')+'</span>'+al+'<button class="x" data-undoall="'+e.id+'" style="padding:4px 8px">Undo</button></div>';
       links='<button class="lnk" data-perset="'+e.id+'">Edit</button>';
     }else{
       const q=quickVals(e);
-      body='<div class="wrow" data-quick="'+e.id+'"><input class="sw" type="text" inputmode="decimal" value="'+wi(q.w)+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+q.r+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center"><button class="lg" data-logq="'+e.id+'" style="padding:8px 14px;font-size:14px">Log</button></div>';
+      body='<div class="wrow" data-quick="'+e.id+'"><input class="sw" type="text" inputmode="decimal" value="'+wi(q.w)+'" aria-label="Weight" style="width:72px;padding:6px;text-align:center"><span style="color:var(--mute)">×</span><input class="sr" type="number" inputmode="numeric" value="'+q.r+'" aria-label="Reps" style="width:56px;padding:6px;text-align:center">'+al+'<button class="lg" data-logq="'+e.id+'" style="padding:8px 14px;font-size:14px">Log</button></div>';
       links='<button class="lnk" data-perset="'+e.id+'">Edit</button>';
     }
     const sub=(e.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(e.machine)+'</span> ':'')+'<span style="font-size:13px;color:var(--mute)">'+e.sets+' × '+e.reps+' · '+wl(cv(e))+(e.unilateral?' each side':'')+'</span>';
     const varied=each&&m.prev.some(p=>Math.abs(p.w-m.prev[0].w)>0.05);
-    return '<div class="panel'+(skip?' flag':'')+(hit?' pr':'')+'" data-card="'+e.id+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn'+(skip?' skip':'')+'">'+esc(e.name||'Untitled')+(skip?' <span style="font-size:12px;font-weight:400">(skipped)</span>':'')+'</span>'+sub+'</div><div class="prban"'+(hit?'':' hidden')+'>New personal record</div>'+(varied?'<p class="best">Last time: '+m.prev.map(p=>wi(p.w)).join(', ')+' '+S.unit+'</p>':'')+body+
+    return '<div class="panel'+(hit?' pr':'')+'" data-card="'+e.id+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(e.name||'Untitled')+'</span>'+sub+'</div><div class="prban"'+(hit?'':' hidden')+'>New personal record</div>'+(varied?'<p class="best">Last time: '+m.prev.map(p=>wi(p.w)).join(', ')+' '+S.unit+'</p>':'')+body+
       '<div class="links">'+links+'<span class="tl" style="display:contents">'+targetLinks(e,m,PR)+'</span></div></div>';
   }).join('');
 }
@@ -450,6 +439,7 @@ $('#work').addEventListener('click',e=>{
   if(d.oo){oneOff=true;render();return}
   if(oneOffClick(d))return;
   if(d.rt){oneOff=false;S.cur=d.rt;persist();render();return}
+  if(d.alert){const x=r.ex.find(q=>q.id===d.alert);if(x){x.alert=!x.alert;save();t.setAttribute('aria-pressed',String(x.alert))}return}
   const eid=d.log||d.logq||d.logall||d.undo||d.undoall||d.addset||d.rmset||d.adopt||d.keep||d.perset;if(!eid)return;
   const x=r.ex.find(q=>q.id===eid);
   if(d.adopt){const l=S.log.find(s=>s.id===d.sid);if(l){x.w=l.w;x.u=l.u;x.reps=l.r;snap(x);save();render();toast('Target updated')}return}
