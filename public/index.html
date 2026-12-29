@@ -47,6 +47,9 @@ textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-rad
 .srow .u{color:var(--mute);font-size:13px}.srow .end{margin-left:auto;display:flex;align-items:center;gap:4px}
 .srow .lg{padding:8px 14px;font-size:14px}.srow.done input{background:transparent}
 .links{display:flex;flex-wrap:wrap;gap:4px 14px;border-top:1px solid var(--line);padding-top:4px}.links .lnk{padding:6px 0;font-size:13px}
+#work .panel{touch-action:manipulation;-webkit-user-select:none;user-select:none}#work .panel input{-webkit-user-select:text;user-select:text}
+.plates{position:absolute;z-index:30;max-width:min(320px,calc(100vw - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;box-shadow:0 10px 26px rgba(0,0,0,.35);font-size:14px}
+.plates b{display:block;font:700 22px/1.2 "Barlow Condensed","Arial Narrow",sans-serif}
 .set input{width:76px;text-align:center;font:700 22px/1 "Barlow Condensed","Arial Narrow",sans-serif;padding:8px 2px}
 .exn{font-weight:700;font-size:15px}.exn.skip{color:var(--del)}
 .wrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -289,8 +292,8 @@ function renderOneOff(){
   $('#obody').innerHTML=Object.keys(g).map(k=>{const L=g[k],s0=L[0],hit=L.some(s=>PR.has(s.id));let n=0;
     const each=openOO.has(k);
     const rows=!each?'<div class="wrow done'+(hit?' pr':'')+'"><span class="v">✓ '+setText(L,PR)+'</span><button class="x" data-ooundo="'+k+'" style="padding:4px 8px">Undo</button></div>':L.map(s=>{let o='';for(let j=0;j<cnt(s);j++)o+=setRow('data-oid="'+s.id+'" data-j="'+j+'"',n++,cv(s),s.r,true,PR.has(s.id),'<button class="x" data-oundo="'+s.id+'" data-j="'+j+'" aria-label="Undo set" style="padding:4px 8px">Undo</button>');return o}).join('');
-    return '<div class="panel'+(hit?' pr':'')+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(s0.ex)+'</span>'+(s0.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(s0.machine)+'</span>':'')+'<span style="font-size:13px;color:var(--mute)">One-off · '+S.unit+(s0.uni?' · each side':'')+'</span></div>'+(hit?'<div class="prban">New personal record</div>':'')+rows+'<div class="links">'+(each?'<button class="lnk" data-oomore="'+k+'">+ Add set</button>':'')+'<button class="lnk" data-ooeach="'+k+'">'+(each?'Done':'Edit')+'</button></div></div>'}).join('')+
-  drafts.map(x=>'<div class="panel"><h3>One-off exercise</h3>'+exEditor({id:'oneoff'},x,0,true)+(x.each?'<label>Sets ('+S.unit+' × reps)</label><div data-rows="'+x.id+'">'+draftRows(x)+'</div><button class="add" data-osadd="'+x.id+'" style="margin-top:6px;padding:8px">Add set</button>':'')+'<button class="lnk" data-oeach="'+x.id+'" style="padding:6px 0;font-size:13px">'+(x.each?'Done':'Edit')+'</button><label for="od'+x.id+'">Date</label><input type="date" id="od'+x.id+'" data-od="'+x.id+'" max="'+today+'" value="'+(x.d||today)+'"><button class="lg" data-oolog="'+x.id+'" style="width:100%;margin-top:12px;padding:14px">Log exercise</button></div>').join('')+
+    return '<div class="panel'+(hit?' pr':'')+'" data-oog="'+k+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(s0.ex)+'</span>'+(s0.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(s0.machine)+'</span>':'')+'<span style="font-size:13px;color:var(--mute)">One-off · '+S.unit+(s0.uni?' · each side':'')+'</span></div>'+(hit?'<div class="prban">New personal record</div>':'')+rows+'<div class="links">'+(each?'<button class="lnk" data-oomore="'+k+'">+ Add set</button>':'')+'<button class="lnk" data-ooeach="'+k+'">'+(each?'Done':'Edit')+'</button></div></div>'}).join('')+
+  drafts.map(x=>'<div class="panel" data-draft="'+x.id+'"><h3>One-off exercise</h3>'+exEditor({id:'oneoff'},x,0,true)+(x.each?'<label>Sets ('+S.unit+' × reps)</label><div data-rows="'+x.id+'">'+draftRows(x)+'</div><button class="add" data-osadd="'+x.id+'" style="margin-top:6px;padding:8px">Add set</button>':'')+'<button class="lnk" data-oeach="'+x.id+'" style="padding:6px 0;font-size:13px">'+(x.each?'Done':'Edit')+'</button><label for="od'+x.id+'">Date</label><input type="date" id="od'+x.id+'" data-od="'+x.id+'" max="'+today+'" value="'+(x.d||today)+'"><button class="lg" data-oolog="'+x.id+'" style="width:100%;margin-top:12px;padding:14px">Log exercise</button></div>').join('')+
   '<button class="add" data-ooadd="1">Add one-off exercise</button>'+pastOneOffs(today,PR);
 }
 function oneOffClick(d){
@@ -557,6 +560,47 @@ $('#rbody').addEventListener('click',e=>{
   else return;
   save();renderPlan();
 });
+// Double tap an exercise to see the plates for its weight (not for machine or dumbbell exercises).
+const PLATES=[45,25,10,5,2.5],BAR=45;
+function plateList(lb){const o=[];let left=lb;PLATES.forEach(p=>{const n=Math.floor((left+0.01)/p);if(n){o.push((n>1?n+' × ':'')+p);left-=n*p}});return{txt:o.join(' + '),left:left>0.05?left:0}}
+function plateText(name,w){
+  const lb=S.unit==='kg'?w/0.45359237:w,bar=/barbell/i.test(name),head='<b>'+fmt(lb)+' lb'+(S.unit==='kg'?' ('+fmt(w)+' kg)':'')+'</b>';
+  if(bw(w))return '<b>Bodyweight</b>No plates needed';
+  if(bar&&lb<BAR-0.05)return head+'Lighter than the 45 lb bar';
+  const load=bar?(lb-BAR)/2:lb,q=plateList(load);
+  if(bar&&load<0.05)return head+'Just the 45 lb bar';
+  return head+(bar?'45 lb bar, then on each side:<br>':'')+(q.txt||'No plates fit')+(q.left?'<br>'+fmt(q.left*(bar?2:1))+' lb can\'t be made with these plates':'');
+}
+function closePlates(){const el=$('.plates');if(el)el.remove()}
+function showPlates(card,target){
+  let name='',logged=[];const d=card.dataset;
+  if(d.card){const x=byId(S.cur).ex.find(q=>q.id===d.card);name=x.name;logged=todayOf(x.id).map(cv)}
+  else if(d.oog){const L=S.log.filter(l=>(l.g||l.id)===d.oog);if(!L.length)return;name=L[0].ex;logged=L.map(cv)}
+  else if(d.draft){const x=drafts.find(q=>q.id===d.draft);name=x.name;logged=[cv(x)]}
+  else return;
+  if(/machine|dumbbell/i.test(name))return;
+  // the tapped set, else the next one still to log, else what was logged
+  const tapped=target.closest('.srow,[data-quick]'),row=tapped||card.querySelector('.srow:not(.done),[data-quick]');
+  let ws=row?[pw(row.querySelector('input').value)]:logged;
+  ws=ws.filter((w,i)=>w>=0&&ws.indexOf(w)===i);if(!ws.length)return;
+  closePlates();
+  const el=document.createElement('div');el.className='plates';el.setAttribute('role','status');el.innerHTML=ws.map(w=>plateText(name,w)).join('<div style="height:8px"></div>');
+  document.body.appendChild(el);
+  // beside the exercise name when there is room, otherwise just below it
+  const n=(card.querySelector('.exn,h3')||card).getBoundingClientRect(),vw=document.documentElement.clientWidth,beside=n.right+10+el.offsetWidth<=vw-12;
+  el.style.left=(beside?n.right+10:Math.max(12,Math.min(n.left,vw-12-el.offsetWidth)))+window.scrollX+'px';
+  el.style.top=(beside?n.top-6:n.bottom+6)+window.scrollY+'px';
+}
+let lastTap={el:null,t:0};
+$('#work').addEventListener('click',e=>{
+  if(e.target.closest('button,input,label,select,summary'))return;
+  const card=e.target.closest('[data-card],[data-oog],[data-draft]');if(!card)return;
+  const now=Date.now();
+  if(lastTap.el===card&&now-lastTap.t<450){lastTap={el:null,t:0};showPlates(card,e.target)}else lastTap={el:card,t:now};
+});
+document.addEventListener('pointerdown',closePlates);
+window.addEventListener('resize',closePlates);
+
 // Select existing text on focus so typing replaces it.
 const selTypes=['text','number','password'];
 document.addEventListener('focusin',e=>{const t=e.target;if(t.tagName==='INPUT'&&selTypes.includes(t.type)){const go=()=>{try{t.select()}catch(x){}};go();setTimeout(go,0)}});
