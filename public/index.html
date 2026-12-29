@@ -560,7 +560,7 @@ $('#rbody').addEventListener('click',e=>{
   else return;
   save();renderPlan();
 });
-// Double tap an exercise to see the plates for its weight (not for machine or dumbbell exercises).
+// Double tap an exercise to see the plates for its weight (not for dumbbell exercises).
 const PLATES=[45,25,10,5,2.5],BAR=45;
 function plateList(lb){const o=[];let left=lb;PLATES.forEach(p=>{const n=Math.floor((left+0.01)/p);if(n){o.push((n>1?n+' × ':'')+p);left-=n*p}});return{txt:o.join(' + '),left:left>0.05?left:0}}
 function plateText(name,w){
@@ -578,7 +578,7 @@ function showPlates(card,target){
   else if(d.oog){const L=S.log.filter(l=>(l.g||l.id)===d.oog);if(!L.length)return;name=L[0].ex;logged=L.map(cv)}
   else if(d.draft){const x=drafts.find(q=>q.id===d.draft);name=x.name;logged=[cv(x)]}
   else return;
-  if(/machine|dumbbell/i.test(name))return;
+  if(/dumbbell/i.test(name))return;
   // the tapped set, else the next one still to log, else what was logged
   const tapped=target.closest('.srow,[data-quick]'),row=tapped||card.querySelector('.srow:not(.done),[data-quick]');
   let ws=row?[pw(row.querySelector('input').value)]:logged;
