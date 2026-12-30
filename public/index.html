@@ -410,7 +410,7 @@ function suggestions(avg){
       moves.push({e:e,to:q,rank:(eh!==h?0:2)+(muscles(e.name).some(m=>planned(q)[m])?1:0),size:setsIn(q)})})});
     const best=moves.filter(o=>!skipped.includes('move:'+o.e.id+':'+o.to.id)).sort((a,b)=>a.rank-b.rank||a.size-b.size)[0];
     if(best){out.push({key:'move:'+best.e.id+':'+best.to.id,type:'move',r:r,to:best.to,e:best.e,title:'Move '+best.e.name+' to '+best.to.name,why:why+'This brings it to '+(total-best.e.sets)+'.'});return}
-    const e=activeEx(r).filter(x=>x.sets>2&&!skipped.includes('trim:'+x.id+':'+x.sets)).sort((a,b)=>b.sets-a.sets)[0];
+    const e=activeEx(r).filter(x=>x.sets>3&&!skipped.includes('trim:'+x.id+':'+x.sets)).sort((a,b)=>b.sets-a.sets)[0];
     if(e)out.push({key:'trim:'+e.id+':'+e.sets,type:'trim',r:r,e:e,title:'Cut '+e.name+' to '+(e.sets-1)+' sets',why:why+'No other day has room for a whole exercise.'})});
   // give a low muscle a second day, or any day at all
   UPPER.concat(LOWER).filter(m=>avg[m]<WEEK_TARGET*0.8).sort((a,b)=>avg[a]-avg[b]).forEach(m=>{
