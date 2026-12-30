@@ -400,16 +400,19 @@ function planned(r){const o=blank();activeEx(r).forEach(e=>muscles(e.name).forEa
 const setsIn=r=>activeEx(r).reduce((a,e)=>a+e.sets,0);
 function halfOf(r){const p=planned(r),u=UPPER.reduce((a,m)=>a+p[m],0),l=LOWER.reduce((a,m)=>a+p[m],0);return u||l?(u>l?'up':'low'):null}
 const HK='liftlog.skip';let skipped=[];try{skipped=JSON.parse(localStorage.getItem(HK)||'[]')||[]}catch(e){}
+// Would a routine still count as the same body half with this exercise added?
+function keepsHalf(r,e){const p=planned(r);muscles(e.name).forEach(m=>p[m]+=e.sets);const sum=L=>L.reduce((a,m)=>a+p[m],0);return (sum(UPPER)>sum(LOWER)?'up':'low')===halfOf(r)}
 function suggestions(avg){
   const out=[],main=S.routines.filter(halfOf),all=S.routines.flatMap(r=>r.ex.map(e=>({r:r,e:e}))),off=new Set(all.filter(o=>o.e.inactive).map(o=>o.e.name));
   // shorten days over the limit: move an exercise to a day with room, or else cut one set
   main.forEach(r=>{const total=setsIn(r);if(total<=DAY_MAX)return;const h=halfOf(r),why=r.name+' has '+total+' sets; aim for '+DAY_MAX+' or fewer. ';
     const half=e=>{const m=muscles(e.name);return !m.length?null:m.every(k=>UPPER.includes(k))?'up':m.every(k=>LOWER.includes(k))?'low':null};
     const moves=[];activeEx(r).forEach(e=>{const eh=half(e);if(!eh)return;main.forEach(q=>{
-      if(q===r||halfOf(q)!==eh||setsIn(q)+e.sets>DAY_MAX||q.ex.some(y=>y.name===e.name))return;
-      moves.push({e:e,to:q,rank:(eh!==h?0:2)+(muscles(e.name).some(m=>planned(q)[m])?1:0),size:setsIn(q)})})});
+      const mixed=halfOf(q)!==eh;
+      if(q===r||setsIn(q)+e.sets>DAY_MAX||q.ex.some(y=>y.name===e.name)||(mixed&&!keepsHalf(q,e)))return;
+      moves.push({e:e,to:q,mixed:mixed,rank:(mixed?10:0)+(eh!==h?0:2)+(muscles(e.name).some(m=>planned(q)[m])?1:0),size:setsIn(q)})})});
     const best=moves.filter(o=>!skipped.includes('move:'+o.e.id+':'+o.to.id)).sort((a,b)=>a.rank-b.rank||a.size-b.size)[0];
-    if(best){out.push({key:'move:'+best.e.id+':'+best.to.id,type:'move',r:r,to:best.to,e:best.e,title:'Move '+best.e.name+' to '+best.to.name,why:why+'This brings it to '+(total-best.e.sets)+'.'});return}
+    if(best){out.push({key:'move:'+best.e.id+':'+best.to.id,type:'move',r:r,to:best.to,e:best.e,title:'Move '+best.e.name+' to '+best.to.name,why:why+'This brings it to '+(total-best.e.sets)+'.'+(best.mixed?' No matching day has room, so '+best.to.name+' becomes a mixed day.':'')});return}
     const e=activeEx(r).filter(x=>x.sets>3&&!skipped.includes('trim:'+x.id+':'+x.sets)).sort((a,b)=>b.sets-a.sets)[0];
     if(e)out.push({key:'trim:'+e.id+':'+e.sets,type:'trim',r:r,e:e,title:'Cut '+e.name+' to '+(e.sets-1)+' sets',why:why+'No other day has room for a whole exercise.'})});
   // give a low muscle a second day, or any day at all
@@ -418,9 +421,12 @@ function suggestions(avg){
     // never an exercise that is switched off anywhere (it may be resting an injury)
     const src=all.filter(o=>!o.e.inactive&&!off.has(o.e.name)&&muscles(o.e.name).includes(m))[0];
     if(!src)return;
-    const days=main.filter(r=>halfOf(r)===h),have=days.filter(r=>planned(r)[m]>0).length;if(have>=2)return;
-    const r=days.filter(q=>!planned(q)[m]&&!q.ex.some(x=>x.name===src.e.name)&&setsIn(q)+src.e.sets<=DAY_MAX).sort((a,b)=>setsIn(a)-setsIn(b))[0];if(!r)return;
-    out.push({key:'add:'+m+':'+r.id,type:'add',r:r,e:src.e,title:'Add '+src.e.name+' to '+r.name,why:m+' is only trained on one day.'});
+    if(main.filter(r=>planned(r)[m]>0).length>=2)return;
+    const open=main.filter(q=>!planned(q)[m]&&!q.ex.some(x=>x.name===src.e.name)&&setsIn(q)+src.e.sets<=DAY_MAX&&!skipped.includes('add:'+m+':'+q.id)).sort((a,b)=>setsIn(a)-setsIn(b));
+    let r=open.filter(q=>halfOf(q)===h)[0],mixed=false;
+    if(!r){r=open.filter(q=>keepsHalf(q,src.e))[0];mixed=true}
+    if(!r)return;
+    out.push({key:'add:'+m+':'+r.id,type:'add',r:r,e:src.e,title:'Add '+src.e.name+' to '+r.name,why:m+' is only trained on one day.'+(mixed?' No '+(h==='up'?'upper body':'leg')+' day has room, so this makes '+r.name+' a mixed day.':'')});
   });
   return out.filter(o=>!skipped.includes(o.key)).slice(0,5);
 }
@@ -430,14 +436,16 @@ function applySuggestion(o){
   else{const x=Object.assign({},o.e,{id:uid(),inactive:false,since:Date.now(),alert:false,hist:[]});snap(x);const j=o.r.ex.findIndex(q=>q.inactive);o.r.ex.splice(j<0?o.r.ex.length:j,0,x)}
 }
 // The last lifting day, as upper or lower body. Grip and one-off work don't count.
-function lastDay(){const l=S.log.filter(x=>x.rid&&byId(x.rid)&&halfOf(byId(x.rid))).sort((a,b)=>b.t-a.t)[0];return l?{r:byId(l.rid),half:halfOf(byId(l.rid))}:null}
+function lastDay(){const l=S.log.filter(x=>x.rid&&byId(x.rid)&&halfOf(byId(x.rid))).sort((a,b)=>b.t-a.t)[0];if(!l)return null;const day=new Date(l.t).toDateString(),done=new Set();
+  S.log.filter(x=>new Date(x.t).toDateString()===day).forEach(x=>muscles(x.ex).forEach(m=>done.add(m)));
+  return{r:byId(l.rid),half:halfOf(byId(l.rid)),done:done}}
 function nextRoutine(week){
   const last=lastDay();
   // never upper after upper, or legs after legs
   const other=last?S.routines.filter(r=>halfOf(r)&&halfOf(r)!==last.half):[],pool=other.length?other:S.routines;
   return pool.map(r=>{const p=planned(r),hits=UPPER.concat(LOWER).filter(m=>p[m]>0&&week[m]<WEEK_TARGET);
-    return{r:r,hits:hits,score:hits.reduce((a,m)=>a+Math.min(p[m],WEEK_TARGET-week[m]),0),t:routineDate(r),last:other.length?last:null}})
-    .filter(o=>other.length||o.score>0).sort((a,b)=>b.score-a.score||a.t-b.t)[0];
+    return{r:r,again:other.length?UPPER.concat(LOWER).filter(m=>p[m]>0&&last.done.has(m)):[],hits:hits,score:hits.reduce((a,m)=>a+Math.min(p[m],WEEK_TARGET-week[m]),0),t:routineDate(r),last:other.length?last:null}})
+    .filter(o=>other.length||o.score>0).sort((a,b)=>a.again.length-b.again.length||b.score-a.score||a.t-b.t)[0];
 }
 // Logged sets per muscle group: last 7 days and the weekly average over 4 weeks.
 const openMus=new Set();
@@ -458,7 +466,7 @@ function renderOptimize(){
   const week=logged(7),four=logged(28),avg={};Object.keys(four).forEach(m=>avg[m]=four[m]/4);
   const n=nextRoutine(week),sug=suggestions(avg);
   $('#optbody').innerHTML=
-    '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+' · '+setsIn(n.r)+' sets</div><p class="empty" style="font-size:14px">'+(n.last?'Your last workout was '+esc(n.last.r.name)+', so this is '+(n.last.half==='up'?'a leg':'an upper body')+' day. ':'')+(n.hits.length?'Fills missing sets: '+n.hits.join(', ').toLowerCase()+'.':'It has been the longest since you did it.')+'</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
+    '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+' · '+setsIn(n.r)+' sets</div><p class="empty" style="font-size:14px">'+(n.last?'Your last workout was '+esc(n.last.r.name)+', so this is '+(n.last.half==='up'?'a leg':'an upper body')+' day. ':'')+(n.hits.length?'Fills missing sets: '+n.hits.join(', ').toLowerCase()+'.':'It has been the longest since you did it.')+(n.again.length?' Also in your last workout: '+n.again.join(', ').toLowerCase()+'.':'')+'</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
     '<div class="panel"><h3>Sets per routine</h3><p class="empty" style="font-size:13px;margin:4px 0">Active sets. Red is over '+DAY_MAX+'.</p>'+S.routines.filter(r=>setsIn(r)).map(r=>'<div class="mrow'+(setsIn(r)>DAY_MAX?' low':'')+'"><b>'+esc(r.name)+'</b><span></span><span>'+setsIn(r)+'</span></div>').join('')+'</div>'+
     muscleTable()+
     '<div class="panel"><h3>Suggested changes</h3>'+(sug.length?sug.map(o=>'<div class="sug"><b>'+esc(o.title)+'</b><div class="empty" style="font-size:13px">'+esc(o.why)+'</div><div class="acts"><button class="lnk" data-skip="'+esc(o.key)+'">Skip</button><button class="lg" data-apply="'+esc(o.key)+'" style="margin:0;padding:8px 14px">Apply</button></div></div>').join(''):'<p class="empty">Nothing to change right now.</p>')+
