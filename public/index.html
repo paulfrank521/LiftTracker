@@ -749,17 +749,20 @@ $('#rbody').addEventListener('click',e=>{
   else return;
   save();renderPlan();
 });
-// Double tap an exercise to see the plates for its weight (not for dumbbell exercises).
+// Double tap an exercise to see its total weight, muscles worked, and plates per side (no plates for dumbbells).
 const PLATES=[45,25,10,5,2.5],BAR=45;
 function plateList(lb){const o=[];let left=lb;PLATES.forEach(p=>{const n=Math.floor((left+0.01)/p);if(n){o.push((n>1?n+' × ':'')+p);left-=n*p}});return{txt:o.join(' + '),left:left>0.05?left:0}}
+// Returns [total weight heading, plates text] for one weight.
 function plateText(name,w){
   const lb=S.unit==='kg'?w/0.45359237:w,bar=/barbell/i.test(name),head='<b>'+fmt(lb)+' lb'+(S.unit==='kg'?' ('+fmt(w)+' kg)':'')+'</b>';
-  if(bw(w))return '<b>Bodyweight</b>No plates needed';
-  if(bar&&lb<BAR-0.05)return head+'Lighter than the 45 lb bar';
+  if(bw(w))return['<b>Bodyweight</b>','No plates needed'];
+  if(/dumbbell|\bdb\b/i.test(name))return[head,''];
+  if(bar&&lb<BAR-0.05)return[head,'Lighter than the 45 lb bar'];
   const load=(bar?lb-BAR:lb)/2,q=plateList(load); // always split equally between the two sides
-  if(bar&&load<0.05)return head+'Just the 45 lb bar';
-  return head+(bar?'45 lb bar, then on each side:<br>':'On each side:<br>')+(q.txt||'No plates fit')+(q.left?'<br>'+fmt(q.left*2)+' lb can\'t be made with these plates':'');
+  if(bar&&load<0.05)return[head,'Just the 45 lb bar'];
+  return[head,(bar?'45 lb bar, then on each side:<br>':'On each side:<br>')+(q.txt||'No plates fit')+(q.left?'<br>'+fmt(q.left*2)+' lb can\'t be made with these plates':'')];
 }
+function muscleList(name){return Object.entries(shares(name)).sort((a,b)=>b[1]-a[1]).map(([m,k])=>'<div'+(k===1?' style="font-weight:700"':'')+'>'+m+'</div>').join('')}
 function closePlates(){const el=$('.plates');if(el)el.remove()}
 function showPlates(card,target){
   let name='',logged=[];const d=card.dataset;
@@ -767,13 +770,15 @@ function showPlates(card,target){
   else if(d.oog){const L=S.log.filter(l=>(l.g||l.id)===d.oog);if(!L.length)return;name=L[0].ex;logged=L.map(cv)}
   else if(d.draft){const x=drafts.find(q=>q.id===d.draft);name=x.name;logged=[cv(x)]}
   else return;
-  if(/dumbbell/i.test(name))return;
   // the tapped set, else the next one still to log, else what was logged
   const tapped=target.closest('.srow,[data-quick]'),row=tapped||card.querySelector('.srow:not(.done),[data-quick]');
   let ws=row?[pw(row.querySelector('input').value)]:logged;
-  ws=ws.filter((w,i)=>w>=0&&ws.indexOf(w)===i);if(!ws.length)return;
+  ws=ws.filter((w,i)=>w>=0&&ws.indexOf(w)===i);
+  const mus=muscleList(name),parts=ws.map(w=>plateText(name,w));if(!mus&&!parts.length)return;
   closePlates();
-  const el=document.createElement('div');el.className='plates';el.setAttribute('role','status');el.innerHTML=ws.map(w=>plateText(name,w)).join('<div style="height:8px"></div>');
+  const el=document.createElement('div');el.className='plates';el.setAttribute('role','status');const gap='<div style="height:8px"></div>';
+  // total weight, then muscles (main in bold), then plates
+  el.innerHTML=parts.length?parts.map((p,i)=>p[0]+(!i&&mus?mus+(p[1]?gap:''):'')+p[1]).join(gap):mus;
   document.body.appendChild(el);
   // beside the exercise name when there is room, otherwise just below it
   const n=(card.querySelector('.exn,h3')||card).getBoundingClientRect(),vw=document.documentElement.clientWidth,beside=n.right+10+el.offsetWidth<=vw-12;
