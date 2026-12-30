@@ -95,7 +95,7 @@ svg{max-height:60vh}
 .rd[open]>summary{margin-bottom:8px}
 .rd>summary small{font:400 14px/1 Barlow,system-ui,sans-serif;color:var(--mute)}
 .day>summary small{display:block;margin-top:2px}
-.mrow{display:grid;grid-template-columns:1fr 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--line);align-items:center}.mrow span+span{text-align:right}button.mrow{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}button.mrow>span{text-align:right}.msub .mrow{padding-left:12px;font-size:13px;color:var(--mute)}.msub .mrow span:only-child{grid-column:1/-1}.mrow.low b{color:var(--del)}
+.mrow{display:grid;grid-template-columns:1fr 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--line);align-items:center}.mrow span+span{text-align:right}button.mrow{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}button.mrow>span{text-align:right}.msub .mrow{padding-left:12px;font-size:13px;color:var(--mute)}.msub .mrow span:only-child{grid-column:1/-1}.msub .mrow.mpart{color:var(--ink);font-weight:700}.mrow.low b{color:var(--del)}
 .sug{border-top:1px solid var(--line);padding:8px 0}.sug .acts{justify-content:flex-end;align-items:center}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
@@ -406,6 +406,13 @@ function shares(n){
   if(/crunch|plank|leg raise|\babs?\b|sit.?up/.test(n))return{Abs:1};
   return{};
 }
+// Which part of the chest or back an exercise mostly works. Totals and targets stay on the whole group.
+function part(name,m){
+  const n=String(name||'').toLowerCase();
+  if(m==='Chest')return /incline|low.?to.?high/.test(n)?'Upper chest':/decline|\bdips?\b|high.?to.?low/.test(n)?'Lower chest':'Mid chest';
+  if(m==='Back')return /\brow/.test(n)?'Mid back and lats':/pull.?down|pull.?up|chin.?up|pullover|straight.?arm/.test(n)?'Lats':'Back';
+  return m;
+}
 // Main muscles only.
 function muscles(n){const s=shares(n);return Object.keys(s).filter(m=>s[m]===1)}
 const trains=(r,m)=>activeEx(r).some(e=>muscles(e.name).includes(m));
@@ -470,7 +477,12 @@ function muscleLines(m){
   const a=new Date();a.setHours(0,0,0,0);a.setDate(a.getDate()-6);const wk=a.getTime();a.setDate(a.getDate()-21);
   const by={};S.log.filter(l=>l.t>=a.getTime()&&shares(l.ex)[m]).forEach(l=>{const o=by[l.ex]||(by[l.ex]={w:0,f:0});const k=shares(l.ex)[m];o.f+=k*cnt(l);if(l.t>=wk)o.w+=k*cnt(l)});
   const names=Object.keys(by).sort((x,y)=>by[y].w-by[x].w||by[y].f-by[x].f);
-  return names.length?names.map(n=>'<div class="mrow"><span>'+esc(n)+(shares(n)[m]<1?' (helper, ½)':'')+'</span><span>'+fmt(by[n].w)+'</span><span>'+fmt(by[n].f/4)+'</span></div>').join(''):'<div class="mrow"><span>No sets logged in the last 4 weeks.</span></div>';
+  if(!names.length)return '<div class="mrow"><span>No sets logged in the last 4 weeks.</span></div>';
+  const line=(label,w,f,cls)=>'<div class="mrow'+(cls||'')+'"><span>'+label+'</span><span>'+fmt(w)+'</span><span>'+fmt(f/4)+'</span></div>';
+  const ex=n=>line(esc(n)+(shares(n)[m]<1?' (helper, ½)':''),by[n].w,by[n].f);
+  if(m!=='Chest'&&m!=='Back')return names.map(ex).join('');
+  // chest and back are broken down by part
+  return [...new Set(names.map(n=>part(n,m)))].sort().map(q=>{const L=names.filter(n=>part(n,m)===q),sum=k=>L.reduce((a,n)=>a+by[n][k],0);return line(q,sum('w'),sum('f'),' mpart')+L.map(ex).join('')}).join('');
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-mus]');if(!t)return;const m=t.dataset.mus,open=!openMus.has(m);
   open?openMus.add(m):openMus.delete(m);t.setAttribute('aria-expanded',String(open));t.nextElementSibling.hidden=!open});
@@ -762,7 +774,7 @@ function plateText(name,w){
   if(bar&&load<0.05)return[head,'Just the 45 lb bar'];
   return[head,(bar?'45 lb bar, then on each side:<br>':'On each side:<br>')+(q.txt||'No plates fit')+(q.left?'<br>'+fmt(q.left*2)+' lb can\'t be made with these plates':'')];
 }
-function muscleList(name){return Object.entries(shares(name)).sort((a,b)=>b[1]-a[1]).map(([m,k])=>'<div'+(k===1?' style="font-weight:700"':'')+'>'+m+'</div>').join('')}
+function muscleList(name){return Object.entries(shares(name)).sort((a,b)=>b[1]-a[1]).map(([m,k])=>'<div'+(k===1?' style="font-weight:700"':'')+'>'+part(name,m)+'</div>').join('')}
 function closePlates(){const el=$('.plates');if(el)el.remove()}
 function showPlates(card,target){
   let name='',logged=[];const d=card.dataset;
