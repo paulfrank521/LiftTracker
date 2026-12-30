@@ -235,10 +235,29 @@ function planFor(e){
       else reps[reps.indexOf(Math.min(...reps))]++; // one more rep on the weakest set
     }
   }
+  // Stall: how many plan days in a row, at the same weight, missed the goal.
+  let stall=0,at=0;
+  for(const d of [...new Set(L.map(s=>dkey(s.t)))].sort((a,b)=>b.localeCompare(a))){
+    const q=[];L.filter(s=>dkey(s.t)===d).forEach(s=>{for(let i=0;i<cnt(s);i++)q.push({w:cv(s),r:s.r,plan:s.plan})});
+    const f=(q.find(x=>x.plan)||{}).plan;if(!f)break;
+    const b=conv(f.b,f.u);if(stall&&Math.abs(b-at)>0.3)break;
+    if(q.length>=f.n&&!q.some(x=>x.plan&&(x.r<x.plan.r||dir*(x.w-conv(x.plan.w,x.plan.u))<-0.3)))break;
+    at=b;stall++;
+  }
+  const prior=(done.find(q=>q.plan&&q.plan.peak)||{}).plan;let peak=prior?half(conv(prior.peak,prior.u)):0,extra=0;
+  if(!retargeted&&stall>=3){
+    if(bw(at))extra=1; // no weight to take off, so add a set
+    else{peak=half(at);base=half(at-dir*Math.max(inc,Math.floor(at*0.1/inc)*inc));reps=Array(N).fill(T)}
+    status='stall';
+  }else if(!retargeted&&peak&&dir*(base-peak)<-0.3&&(status==='up'||status==='heavier')){
+    // climbing back after a stall: one weight step each completed day
+    base=half(base+dir*inc);if(dir*(base-peak)>0)base=peak;reps=Array(N).fill(T);status='rebuild';
+  }
+  if(extra)reps=Array(N+extra).fill(Math.max(1,Math.min(...work.map(q=>q.r),T)));
   // hypertrophy: same weight on every set, build reps from T to T+2, then add weight
   const sets=reps.map(r=>({w:half(base),r:r}));
-  const why={first:'No history yet, so this starts from your target.',up:bw(base)?'One more rep than last time.':'One more rep than last time. Add weight once every set reaches '+top+'.',heavier:'You reached '+top+' on every set, so change the weight and restart at '+T+' reps.',target:'Built from your new target weight.',hold:'Last time came up short. Repeat this and get every rep.',back:'Last time was well short. Back off and rebuild.'}[status];
-  return{sets:sets,base:base,last:last,lastT:lastT,why:why+' Stop each set 1–2 reps short of failure.'};
+  const why={first:'No history yet, so this starts from your target.',up:bw(base)?'One more rep than last time.':'One more rep than last time. Add weight once every set reaches '+top+'.',heavier:'You reached '+top+' on every set, so change the weight and restart at '+T+' reps.',target:'Built from your new target weight.',hold:'Last time came up short. Repeat this and get every rep.',back:'Last time was well short. Back off and rebuild.',rebuild:'Climbing back to '+wl(peak)+', one step each time you complete it.',stall:bw(base)?'Missed the goal 3 times in a row, so add a set.':'Missed the goal 3 times in a row. Go about 10% lighter, then climb back.'}[status];
+  return{sets:sets,base:base,peak:peak&&dir*(base-peak)<-0.3?peak:0,last:last,lastT:lastT,why:why+' Stop each set 1–2 reps short of failure.'};
 }
 // "1 × 8 at 275 lb · 2 × 5 at 280 lb"
 function planText(sets){const o=[];sets.forEach(q=>{const k=q.r+' at '+wl(q.w),l=o[o.length-1];if(l&&l.k===k)l.c++;else o.push({k:k,c:1})});return o.map(q=>q.c+' × '+q.k).join(' · ')}
@@ -274,7 +293,7 @@ function split(s){const c=Math.round(cnt(s));if(c<=1)return[s];
 function stamp(eid){todayOf(eid).forEach(split);placed(eid).forEach((u,i)=>{if(u)u.s.k=i})}
 function logSet(r,x,i,w,reps,plan){
   const ns={id:uid(),t:Date.now()+i,k:i,ps:1,rid:r.id,eid:x.id,ex:x.name,n:x.unilateral?2:1,uni:!!x.unilateral,w:w,r:reps,u:S.unit,machine:x.machine||''};
-  const q=plan&&plan.sets[i];if(q)ns.plan={b:plan.base,w:q.w,r:q.r,n:plan.sets.length,u:S.unit};
+  const q=plan&&plan.sets[i];if(q)ns.plan={b:plan.base,w:q.w,r:q.r,n:plan.sets.length,u:S.unit};if(q&&plan.peak)ns.plan.peak=plan.peak;
   S.log.push(ns);delete pendOf(x.id).v[i];
   const pr=prIds().has(ns.id);if(pr)ns.pr=true;return pr;
 }
