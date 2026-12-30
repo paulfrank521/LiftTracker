@@ -50,6 +50,13 @@ textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-rad
 #work .panel{touch-action:manipulation;-webkit-user-select:none;user-select:none}#work .panel input{-webkit-user-select:text;user-select:text}
 .plates{position:absolute;z-index:30;max-width:min(320px,calc(100vw - 24px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;box-shadow:0 10px 26px rgba(0,0,0,.35);font-size:14px}
 .plates b{display:block;font:700 22px/1.2 "Barlow Condensed","Arial Narrow",sans-serif}
+#bodypick{position:fixed;inset:0;z-index:50;background:var(--bg);overflow-y:auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
+#bodypick .bp{max-width:520px;margin:0 auto}#bodypick h3{margin:0 0 2px}.bpnote{margin:0 0 6px;font-size:13px;color:var(--mute)}.bpnote .k1{color:#ce3028}.bpnote .k2{color:#c57d0a}
+#bodypick canvas{display:block;width:100%;height:54vh;min-height:280px;background:var(--surf);border:1px solid var(--line);border-radius:14px;touch-action:none;cursor:grab}
+.bptools,.bpchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.bptools button{flex:1}
+.bptools button,.bpchips button{border:1px solid var(--line);background:var(--surf);color:var(--ink);border-radius:10px;padding:7px 10px;font:inherit;font-size:13px}
+.bpchips button.k1{background:#ce3028;border-color:#ce3028;color:#fff}.bpchips button.k2{background:#f0a028;border-color:#f0a028;color:#17252e}
+.bpacts{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
 .set input{width:76px;text-align:center;font:700 22px/1 "Barlow Condensed","Arial Narrow",sans-serif;padding:8px 2px}
 .exn{font-weight:700;font-size:15px}
 .wrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-top:1px solid var(--line);flex-wrap:wrap}
@@ -376,7 +383,8 @@ function resting(m){const L=S.routines.flatMap(r=>r.ex).filter(e=>muscles(e.name
 // Optimize: direct sets per muscle, which routine to do next, and changes to approve one at a time.
 const WEEK_TARGET=10,DAY_MAX=24,UPPER=['Chest','Back','Traps','Side delts','Rear delts','Biceps','Triceps'],LOWER=['Quads','Hamstrings','Glutes','Calves','Abs'];
 // How much of each set counts toward a muscle: 1 for a main muscle, 0.5 for a helper.
-function shares(n){
+function shares(n){const own=S.mus&&S.mus[String(n||'').trim().toLowerCase()];return own||guessShares(n)}
+function guessShares(n){
   n=String(n||'').toLowerCase();
   if(/wrist|gripper|^grip\b|grip (trainer|strength|crush)/.test(n))return{Forearms:1};
   if(/suitcase/.test(n))return{Obliques:1,Forearms:.5,Traps:.5};
@@ -566,6 +574,7 @@ function exEditor(r,e,i,one){
   '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div><label style="margin:0 0 2px;font-size:12px">Sets</label><input type="number" inputmode="numeric" '+d+' data-f="sets" value="'+e.sets+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Reps</label><input type="number" inputmode="numeric" '+d+' data-f="reps" value="'+e.reps+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Wt ('+S.unit+')</label><input type="text" inputmode="decimal" '+d+' data-f="w" value="'+wi(cv(e))+'" placeholder="BW" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Machine</label><input type="text" '+d+' data-f="machine" value="'+esc(e.machine)+'" placeholder="Pin 7…" style="padding:6px"></div></div>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="unilateral"'+(e.unilateral?' checked':'')+'> Unilateral (sets done on each side)</label>'+
   (one?'':'<label class="chk"><input type="checkbox" '+d+' data-f="inactive"'+(e.inactive?' checked':'')+'> Inactive (hide from Lifts, keep at bottom)</label>')+
+  '<button type="button" class="lnk" data-body="1" style="padding:6px 0;font-size:13px">Muscles worked (3D)</button>'+
   (h?'<details style="margin-top:4px"><summary style="font-size:12px">History</summary>'+h+'</details>':'')+'</div>';
 }
 function renderPlan(){
@@ -772,6 +781,112 @@ $('#rbody').addEventListener('click',e=>{
   else return;
   save();renderPlan();
 });
+// 3D muscle picker. A choice saved in S.mus (by exercise name) overrides the guess from the name.
+const mkey=n=>String(n||'').trim().toLowerCase();
+const PICK=['Traps','Side delts','Rear delts','Chest','Back','Biceps','Triceps','Forearms','Abs','Obliques','Lower back','Glutes','Quads','Hamstrings','Calves'];
+// The figure: rings of [height, centre x, centre z, half width, half depth], skinned into small faces.
+const BODYMESH=(()=>{
+  const F=[];
+  function loft(rings,n,side,paint){
+    const R=[];for(let i=0;i<rings.length-1;i++){const a=rings[i],b=rings[i+1],k=Math.max(1,Math.round(Math.abs(b[0]-a[0])/2.6));for(let j=0;j<k;j++)R.push(a.map((v,q)=>v+(b[q]-v)*j/k))}
+    R.push(rings[rings.length-1]);
+    const P=(r,t)=>[r[1]+r[3]*Math.sin(t),r[0],r[2]+r[4]*Math.cos(t)];
+    const G=[];
+    for(let i=0;i<R.length-1;i++)for(let j=0;j<n;j++){
+      const t0=-Math.PI+2*Math.PI*j/n,t1=-Math.PI+2*Math.PI*(j+1)/n,tm=(t0+t1)/2,y=(R[i][0]+R[i+1][0])/2;
+      (G[i]=G[i]||[])[j]=F.length;F.push({p:[P(R[i],t0),P(R[i],t1),P(R[i+1],t1),P(R[i+1],t0)],c:[(R[i][1]+R[i+1][1])/2,y,(R[i][2]+R[i+1][2])/2],m:paint?paint(y,Math.abs(tm),tm*side):null});
+    }
+    // mark the sides of each face that border another muscle, to outline them
+    G.forEach((row,i)=>row.forEach((id,j)=>{const m=F[id].m,near=[G[i-1]&&G[i-1][j],row[(j+1)%n],G[i+1]&&G[i+1][j],row[(j+n-1)%n]];
+      F[id].e=near.map(q=>q!==undefined&&F[q].m!==m)}));
+  }
+  const PI=Math.PI;
+  // torso and neck: a is the angle away from straight ahead
+  loft([[90,0,0,11,8],[99,0,0,16,11],[108,0,0,14,9.5],[116,0,0,13,8.5],[126,0,0,15,10],[136,0,0,17,11.5],[144,0,0,18.5,11],[150,0,0,18,8.5],[155,0,0,11,7],[159,0,0,6,6],[166,0,0,5.2,5.4]],36,1,(y,a)=>{
+    if(a>1.6&&y>=128&&PI-a<(y-128)/24*1.5)return'Traps';
+    if(y>=153&&a>1.2)return'Traps';
+    if(y>=133&&y<150&&a<1.3&&a>.05)return'Chest';
+    if(y>=101&&y<133&&a<.6)return'Abs';
+    if(y>=104&&y<131&&a>=.6&&a<1.75)return'Obliques';
+    if(y>=118&&y<150&&a>=1.6)return'Back';
+    if(y>=102&&y<118&&a>2.1)return'Lower back';
+    if(y<102&&a>1.65)return'Glutes';
+    return null});
+  loft([[162,0,.5,4.5,5],[166,0,1,7.5,8.5],[172,0,.5,8.8,10],[178,0,0,7.5,8.5],[182,0,0,3,3.5],[183,0,0,.2,.2]],20,1);
+  for(const s of[-1,1]){
+    // arms: u is positive toward the outside of the body
+    loft([[154,s*18,0,2,2],[151,s*20,0,6,6],[145,s*22,0,6.6,6.4],[137,s*23.5,0,5.4,5.6],[129,s*25,0,4.7,5.1],[120,s*26.5,0,3.5,3.8]],20,s,(y,a,u)=>{
+      if(y>=139){if(u>.4&&u<2.3)return'Side delts';if(a>=2)return'Rear delts';if(y>=142)return null}
+      return a<1.57?'Biceps':'Triceps'});
+    loft([[120,s*26.5,0,3.5,3.8],[113,s*28,.5,4.4,4.4],[103,s*29.5,1,3.2,3.2],[94,s*31,1.5,2.2,2.2]],16,s,()=>'Forearms');
+    loft([[94,s*31,1.5,2.2,1.8],[89,s*31.8,2,3.2,2],[83,s*32.2,2.5,1.6,1.3]],12,s);
+    // legs
+    loft([[100,s*7.5,0,7,9],[92,s*8.5,0,8.4,9.2],[80,s*8.8,0,7.6,8.2],[66,s*9,0,5.8,6.4],[53,s*9.2,0,4.4,4.8]],24,s,(y,a)=>a<1.8?(y<96?'Quads':null):(y>=86?'Glutes':'Hamstrings'));
+    loft([[53,s*9.2,0,4.4,4.8],[43,s*9.4,-1,5,5.8],[34,s*9.5,-.6,4.4,4.6],[20,s*9.6,0,2.8,3],[7,s*9.8,0,2.4,2.7]],20,s,(y,a)=>a>1.5&&y>24&&y<51?'Calves':null);
+    loft([[7,s*9.8,1,2.8,3.5],[3,s*10,4,4,8],[0,s*10,4,3.8,8]],14,s);
+  }
+  return F;
+})();
+function openBody(name){
+  closeBody();
+  const sel=Object.assign({},shares(name));
+  const back=['Traps','Rear delts','Back','Triceps','Lower back','Glutes','Hamstrings','Calves'];
+  let yaw=Object.keys(sel).some(m=>sel[m]===1&&back.includes(m))?Math.PI:0,pitch=0,zoom=1,px=0,py=0,drawn=[];
+  const el=document.createElement('div');el.id='bodypick';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Muscles worked by '+name);
+  el.innerHTML='<div class="bp"><h3>'+esc(name)+'</h3><p class="bpnote">Drag to turn, pinch to zoom, two fingers to move. Tap a muscle: <b class="k1">main</b>, then <b class="k2">helper</b>, then off.</p><canvas></canvas><div class="bptools"><button type="button" data-v="front">Front</button><button type="button" data-v="back">Back</button><button type="button" data-v="in" aria-label="Zoom in">＋</button><button type="button" data-v="out" aria-label="Zoom out">−</button></div><div class="bpchips"></div><div class="bpacts"><button type="button" class="lnk" data-v="skip">Cancel</button><button type="button" class="lg" data-v="save">Save muscles</button></div></div>';
+  document.body.appendChild(el);document.body.style.overflow='hidden';
+  const cv2=el.querySelector('canvas'),g=cv2.getContext('2d');
+  const chips=()=>{el.querySelector('.bpchips').innerHTML=PICK.map(m=>'<button type="button" data-m="'+m+'" class="'+(sel[m]===1?'k1':sel[m]?'k2':'')+'" aria-pressed="'+!!sel[m]+'">'+m+(sel[m]===1?' · main':sel[m]?' · helper':'')+'</button>').join('')};
+  function draw(){
+    const W=cv2.clientWidth,H=cv2.clientHeight,dpr=window.devicePixelRatio||1;if(!W)return;
+    if(cv2.width!==Math.round(W*dpr)){cv2.width=Math.round(W*dpr);cv2.height=Math.round(H*dpr)}
+    g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),k=H/196*zoom;
+    const rot=(x,y,z)=>{const x1=x*cy+z*sy,z1=z*cy-x*sy;return[x1,y*cp-z1*sp,y*sp+z1*cp]};
+    drawn=[];
+    BODYMESH.forEach(f=>{
+      const q=f.p.map(p=>rot(p[0],p[1]-92,p[2])),mid=[0,1,2].map(i=>(q[0][i]+q[1][i]+q[2][i]+q[3][i])/4),c=rot(f.c[0],f.c[1]-92,f.c[2]);
+      let nx=mid[0]-c[0],ny=mid[1]-c[1],nz=mid[2]-c[2];const L=Math.hypot(nx,ny,nz)||1;nx/=L;ny/=L;nz/=L;
+      if(nz<-.25)return;
+      drawn.push({z:mid[2],m:f.m,e:f.e,light:Math.max(0,nx*-.35+ny*.4+nz*.85),pts:q.map(v=>[W/2+px+v[0]*k,H/2+py-v[1]*k])});
+    });
+    drawn.sort((a,b)=>a.z-b.z);
+    drawn.forEach(f=>{
+      const s=sel[f.m],base=s===1?[206,48,40]:s?[240,160,40]:f.m?[158,172,183]:[196,204,210],l=.55+.5*f.light;
+      g.fillStyle=g.strokeStyle='rgb('+base.map(v=>Math.min(255,Math.round(v*l))).join(',')+')';g.lineWidth=.7;
+      g.beginPath();f.pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill();g.stroke();
+      if(f.e&&f.e.some(Boolean)){g.strokeStyle='rgba(30,40,50,.55)';g.lineWidth=1;g.beginPath();f.e.forEach((on,i)=>{if(!on)return;const a=f.pts[i],b=f.pts[(i+1)%4];g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1])});g.stroke()}
+    });
+  }
+  const cycle=m=>{if(!sel[m])sel[m]=1;else if(sel[m]===1)sel[m]=.5;else delete sel[m];chips();draw()};
+  const inside=(p,x,y)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++)if((p[i][1]>y)!==(p[j][1]>y)&&x<(p[j][0]-p[i][0])*(y-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c;return c};
+  const at=e=>{const r=cv2.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+  const zoomBy=f=>{const z=Math.min(5,Math.max(.8,zoom*f));px*=z/zoom;py*=z/zoom;zoom=z;draw()};
+  const down=new Map();let moved=0;
+  cv2.addEventListener('pointerdown',e=>{if(!down.size)moved=0;else moved=99;down.set(e.pointerId,at(e));try{cv2.setPointerCapture(e.pointerId)}catch(x){}});
+  cv2.addEventListener('pointermove',e=>{const was=down.get(e.pointerId);if(!was)return;const now=at(e),dx=now[0]-was[0],dy=now[1]-was[1];
+    if(down.size===1){moved+=Math.abs(dx)+Math.abs(dy);down.set(e.pointerId,now);if(moved>6){yaw+=dx*.012;pitch=Math.max(-.7,Math.min(.7,pitch+dy*.008));draw()}return}
+    const o=[...down].find(q=>q[0]!==e.pointerId)[1],d0=Math.hypot(was[0]-o[0],was[1]-o[1]),d1=Math.hypot(now[0]-o[0],now[1]-o[1]);
+    down.set(e.pointerId,now);px+=dx/2;py+=dy/2;zoomBy(d0>0?d1/d0:1)});
+  const up=e=>{const tap=down.size===1&&moved<=6&&e.type==='pointerup';down.delete(e.pointerId);if(!tap)return;const p=at(e);
+    for(let i=drawn.length-1;i>=0;i--)if(inside(drawn[i].pts,p[0],p[1])){if(drawn[i].m)cycle(drawn[i].m);return}};
+  cv2.addEventListener('pointerup',up);cv2.addEventListener('pointercancel',up);
+  cv2.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY<0?1.12:1/1.12)},{passive:false});
+  el.addEventListener('click',e=>{const d=e.target.dataset;
+    if(d.m){cycle(d.m);return}
+    if(d.v==='front'||d.v==='back'){yaw=d.v==='front'?0:Math.PI;pitch=0;zoom=1;px=py=0;draw()}
+    else if(d.v==='in')zoomBy(1.3);else if(d.v==='out')zoomBy(1/1.3);
+    else if(d.v==='skip')closeBody();
+    else if(d.v==='save'){S.mus=S.mus||{};S.mus[mkey(name)]=sel;save();closeBody();render();toast('Muscles saved')}});
+  chips();draw();
+}
+function closeBody(){const el=$('#bodypick');if(el){el.remove();document.body.style.overflow=''}}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-body]');if(!t)return;
+  const n=t.closest('.xc').querySelector('[data-f="name"]').value.trim();if(n)openBody(n);else toast('Enter an exercise name first')});
+// Ask once when a name the app has not seen before is entered.
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(!d||d.f!=='name')return;const k=mkey(t.value),id=d.e;if(!k)return;
+  if((S.mus&&S.mus[k])||S.log.some(l=>mkey(l.ex)===k)||S.routines.some(r=>r.ex.some(x=>x.id!==id&&mkey(x.name)===k)))return;
+  setTimeout(()=>openBody(t.value.trim()),0)});
 // Double tap an exercise to see its total weight, muscles worked, and plates per side (no plates for dumbbells).
 const PLATES=[45,25,10,5,2.5],BAR=45;
 function plateList(lb){const o=[];let left=lb;PLATES.forEach(p=>{const n=Math.floor((left+0.01)/p);if(n){o.push((n>1?n+' × ':'')+p);left-=n*p}});return{txt:o.join(' + '),left:left>0.05?left:0}}
