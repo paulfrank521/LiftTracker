@@ -95,7 +95,7 @@ svg{max-height:60vh}
 .rd[open]>summary{margin-bottom:8px}
 .rd>summary small{font:400 14px/1 Barlow,system-ui,sans-serif;color:var(--mute)}
 .day>summary small{display:block;margin-top:2px}
-.mrow{display:grid;grid-template-columns:1fr 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--line);align-items:center}.mrow span+span{text-align:right}.mrow.low b{color:var(--del)}
+.mrow{display:grid;grid-template-columns:1fr 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--line);align-items:center}.mrow span+span{text-align:right}button.mrow{width:100%;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:8px 0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}button.mrow>span{text-align:right}.msub .mrow{padding-left:12px;font-size:13px;color:var(--mute)}.msub .mrow span:only-child{grid-column:1/-1}.mrow.low b{color:var(--del)}
 .sug{border-top:1px solid var(--line);padding:8px 0}.sug .acts{justify-content:flex-end;align-items:center}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
@@ -440,10 +440,19 @@ function nextRoutine(week){
     .filter(o=>other.length||o.score>0).sort((a,b)=>b.score-a.score||a.t-b.t)[0];
 }
 // Logged sets per muscle group: last 7 days and the weekly average over 4 weeks.
+const openMus=new Set();
+function muscleLines(m){
+  const a=new Date();a.setHours(0,0,0,0);a.setDate(a.getDate()-6);const wk=a.getTime();a.setDate(a.getDate()-21);
+  const by={};S.log.filter(l=>l.t>=a.getTime()&&muscles(l.ex).includes(m)).forEach(l=>{const o=by[l.ex]||(by[l.ex]={w:0,f:0});o.f+=cnt(l);if(l.t>=wk)o.w+=cnt(l)});
+  const names=Object.keys(by).sort((x,y)=>by[y].w-by[x].w||by[y].f-by[x].f);
+  return names.length?names.map(n=>'<div class="mrow"><span>'+esc(n)+'</span><span>'+fmt(by[n].w)+'</span><span>'+fmt(by[n].f/4)+'</span></div>').join(''):'<div class="mrow"><span>No sets logged in the last 4 weeks.</span></div>';
+}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-mus]');if(!t)return;const m=t.dataset.mus,open=!openMus.has(m);
+  open?openMus.add(m):openMus.delete(m);t.setAttribute('aria-expanded',String(open));t.nextElementSibling.hidden=!open});
 function muscleTable(){
   const week=logged(7),four=logged(28);
-  return '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
-    Object.keys(week).map(m=>{const avg=four[m]/4,rest=resting(m);return '<div class="mrow'+(!rest&&avg<WEEK_TARGET*0.8?' low':'')+'"><b>'+m+(rest?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg)+'</span></div>'}).join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. Each exercise counts for its main muscle.</p></div>';
+  return '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under. Tap a muscle to see its exercises.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
+    Object.keys(week).map(m=>{const avg=four[m]/4,rest=resting(m);const open=openMus.has(m);return '<button type="button" class="mrow'+(!rest&&avg<WEEK_TARGET*0.8?' low':'')+'" data-mus="'+m+'" aria-expanded="'+open+'"><b>'+m+(rest?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg)+'</span></button><div class="msub"'+(open?'':' hidden')+'>'+muscleLines(m)+'</div>'}).join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. Each exercise counts for its main muscle.</p></div>';
 }
 function renderOptimize(){
   const week=logged(7),four=logged(28),avg={};Object.keys(four).forEach(m=>avg[m]=four[m]/4);
