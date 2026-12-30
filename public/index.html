@@ -374,7 +374,7 @@ function oneOffClick(d){
 // A muscle whose exercises are all switched off is resting, not neglected.
 function resting(m){const L=S.routines.flatMap(r=>r.ex).filter(e=>muscles(e.name).includes(m));return L.length>0&&L.every(e=>e.inactive)}
 // Optimize: direct sets per muscle, which routine to do next, and changes to approve one at a time.
-const WEEK_TARGET=10,UPPER=['Chest','Back','Side delts','Rear delts','Biceps','Triceps'],LOWER=['Quads','Hamstrings','Glutes','Calves','Abs'];
+const WEEK_TARGET=10,DAY_MAX=24,UPPER=['Chest','Back','Side delts','Rear delts','Biceps','Triceps'],LOWER=['Quads','Hamstrings','Glutes','Calves','Abs'];
 function muscles(n){
   n=String(n||'').toLowerCase();
   if(/wrist|gripper|grip\b|carry|carries|shrug/.test(n))return[];
@@ -402,11 +402,16 @@ function halfOf(r){const p=planned(r),u=UPPER.reduce((a,m)=>a+p[m],0),l=LOWER.re
 const HK='liftlog.skip';let skipped=[];try{skipped=JSON.parse(localStorage.getItem(HK)||'[]')||[]}catch(e){}
 function suggestions(avg){
   const out=[],main=S.routines.filter(halfOf),all=S.routines.flatMap(r=>r.ex.map(e=>({r:r,e:e}))),off=new Set(all.filter(o=>o.e.inactive).map(o=>o.e.name));
-  // move an exercise out of an overloaded day when it belongs with the other half
-  const sizes=main.map(setsIn).sort((a,b)=>a-b),mid=sizes[Math.floor((sizes.length-1)/2)];
-  main.forEach(r=>{if(setsIn(r)<=mid*1.25)return;const h=halfOf(r),to=main.filter(q=>halfOf(q)!==h).sort((a,b)=>setsIn(a)-setsIn(b))[0];if(!to)return;
-    const e=activeEx(r).find(x=>{const m=muscles(x.name);return m.length&&m.every(k=>(h==='up'?LOWER:UPPER).includes(k))&&!to.ex.some(y=>y.name===x.name)});
-    if(e)out.push({key:'move:'+e.id+':'+to.id,type:'move',r:r,to:to,e:e,title:'Move '+e.name+' to '+to.name,why:r.name+' has '+setsIn(r)+' sets; this day would drop to '+(setsIn(r)-e.sets)+'.'})});
+  // shorten days over the limit: move an exercise to a day with room, or else cut one set
+  main.forEach(r=>{const total=setsIn(r);if(total<=DAY_MAX)return;const h=halfOf(r),why=r.name+' has '+total+' sets; aim for '+DAY_MAX+' or fewer. ';
+    const half=e=>{const m=muscles(e.name);return !m.length?null:m.every(k=>UPPER.includes(k))?'up':m.every(k=>LOWER.includes(k))?'low':null};
+    const moves=[];activeEx(r).forEach(e=>{const eh=half(e);if(!eh)return;main.forEach(q=>{
+      if(q===r||halfOf(q)!==eh||setsIn(q)+e.sets>DAY_MAX||q.ex.some(y=>y.name===e.name))return;
+      moves.push({e:e,to:q,rank:(eh!==h?0:2)+(muscles(e.name).some(m=>planned(q)[m])?1:0),size:setsIn(q)})})});
+    const best=moves.filter(o=>!skipped.includes('move:'+o.e.id+':'+o.to.id)).sort((a,b)=>a.rank-b.rank||a.size-b.size)[0];
+    if(best){out.push({key:'move:'+best.e.id+':'+best.to.id,type:'move',r:r,to:best.to,e:best.e,title:'Move '+best.e.name+' to '+best.to.name,why:why+'This brings it to '+(total-best.e.sets)+'.'});return}
+    const e=activeEx(r).filter(x=>x.sets>2&&!skipped.includes('trim:'+x.id+':'+x.sets)).sort((a,b)=>b.sets-a.sets)[0];
+    if(e)out.push({key:'trim:'+e.id+':'+e.sets,type:'trim',r:r,e:e,title:'Cut '+e.name+' to '+(e.sets-1)+' sets',why:why+'No other day has room for a whole exercise.'})});
   // give a low muscle a second day, or any day at all
   UPPER.concat(LOWER).filter(m=>avg[m]<WEEK_TARGET*0.8).sort((a,b)=>avg[a]-avg[b]).forEach(m=>{
     const h=UPPER.includes(m)?'up':'low';
@@ -414,25 +419,32 @@ function suggestions(avg){
     const src=all.filter(o=>!o.e.inactive&&!off.has(o.e.name)&&muscles(o.e.name).includes(m))[0];
     if(!src)return;
     const days=main.filter(r=>halfOf(r)===h),have=days.filter(r=>planned(r)[m]>0).length;if(have>=2)return;
-    const r=days.filter(q=>!planned(q)[m]&&!q.ex.some(x=>x.name===src.e.name)).sort((a,b)=>setsIn(a)-setsIn(b))[0];if(!r)return;
+    const r=days.filter(q=>!planned(q)[m]&&!q.ex.some(x=>x.name===src.e.name)&&setsIn(q)+src.e.sets<=DAY_MAX).sort((a,b)=>setsIn(a)-setsIn(b))[0];if(!r)return;
     out.push({key:'add:'+m+':'+r.id,type:'add',r:r,e:src.e,title:'Add '+src.e.name+' to '+r.name,why:m+' is only trained on one day.'});
   });
   return out.filter(o=>!skipped.includes(o.key)).slice(0,5);
 }
 function applySuggestion(o){
   if(o.type==='move'){o.r.ex.splice(o.r.ex.indexOf(o.e),1);o.e.since=Date.now();const j=o.to.ex.findIndex(q=>q.inactive);o.to.ex.splice(j<0?o.to.ex.length:j,0,o.e)}
+  else if(o.type==='trim'){o.e.sets--;snap(o.e)}
   else{const x=Object.assign({},o.e,{id:uid(),inactive:false,since:Date.now(),alert:false,hist:[]});snap(x);const j=o.r.ex.findIndex(q=>q.inactive);o.r.ex.splice(j<0?o.r.ex.length:j,0,x)}
 }
+// The last lifting day, as upper or lower body. Grip and one-off work don't count.
+function lastDay(){const l=S.log.filter(x=>x.rid&&byId(x.rid)&&halfOf(byId(x.rid))).sort((a,b)=>b.t-a.t)[0];return l?{r:byId(l.rid),half:halfOf(byId(l.rid))}:null}
 function nextRoutine(week){
-  return S.routines.map(r=>{const p=planned(r),hits=UPPER.concat(LOWER).filter(m=>p[m]>0&&week[m]<WEEK_TARGET);
-    return{r:r,hits:hits,score:hits.reduce((a,m)=>a+Math.min(p[m],WEEK_TARGET-week[m]),0),t:routineDate(r)}})
-    .filter(o=>o.score>0).sort((a,b)=>b.score-a.score||a.t-b.t)[0];
+  const last=lastDay();
+  // never upper after upper, or legs after legs
+  const other=last?S.routines.filter(r=>halfOf(r)&&halfOf(r)!==last.half):[],pool=other.length?other:S.routines;
+  return pool.map(r=>{const p=planned(r),hits=UPPER.concat(LOWER).filter(m=>p[m]>0&&week[m]<WEEK_TARGET);
+    return{r:r,hits:hits,score:hits.reduce((a,m)=>a+Math.min(p[m],WEEK_TARGET-week[m]),0),t:routineDate(r),last:other.length?last:null}})
+    .filter(o=>other.length||o.score>0).sort((a,b)=>b.score-a.score||a.t-b.t)[0];
 }
 function renderOptimize(){
   const week=logged(7),four=logged(28),avg={};Object.keys(four).forEach(m=>avg[m]=four[m]/4);
   const n=nextRoutine(week),sug=suggestions(avg);
   $('#optbody').innerHTML=
-    '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+'</div><p class="empty" style="font-size:14px">Fills the most missing sets: '+n.hits.join(', ').toLowerCase()+'.</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
+    '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+' · '+setsIn(n.r)+' sets</div><p class="empty" style="font-size:14px">'+(n.last?'Your last workout was '+esc(n.last.r.name)+', so this is '+(n.last.half==='up'?'a leg':'an upper body')+' day. ':'')+(n.hits.length?'Fills missing sets: '+n.hits.join(', ').toLowerCase()+'.':'It has been the longest since you did it.')+'</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
+    '<div class="panel"><h3>Sets per routine</h3><p class="empty" style="font-size:13px;margin:4px 0">Active sets. Red is over '+DAY_MAX+'.</p>'+S.routines.filter(r=>setsIn(r)).map(r=>'<div class="mrow'+(setsIn(r)>DAY_MAX?' low':'')+'"><b>'+esc(r.name)+'</b><span></span><span>'+setsIn(r)+'</span></div>').join('')+'</div>'+
     '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
       Object.keys(week).map(m=>'<div class="mrow'+(!resting(m)&&avg[m]<WEEK_TARGET*0.8?' low':'')+'"><b>'+m+(resting(m)?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg[m])+'</span></div>').join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. Each exercise counts for its main muscle.</p></div>'+
     '<div class="panel"><h3>Suggested changes</h3>'+(sug.length?sug.map(o=>'<div class="sug"><b>'+esc(o.title)+'</b><div class="empty" style="font-size:13px">'+esc(o.why)+'</div><div class="acts"><button class="lnk" data-skip="'+esc(o.key)+'">Skip</button><button class="lg" data-apply="'+esc(o.key)+'" style="margin:0;padding:8px 14px">Apply</button></div></div>').join(''):'<p class="empty">Nothing to change right now.</p>')+
