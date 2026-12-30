@@ -426,7 +426,7 @@ function suggestions(avg){
     let r=open.filter(q=>halfOf(q)===h)[0],mixed=false;
     if(!r){r=open.filter(q=>keepsHalf(q,src.e))[0];mixed=true}
     if(!r)return;
-    out.push({key:'add:'+m+':'+r.id,type:'add',r:r,e:src.e,title:'Add '+src.e.name+' to '+r.name,why:m+' is only trained on one day.'+(mixed?' No '+(h==='up'?'upper body':'leg')+' day has room, so this makes '+r.name+' a mixed day.':'')});
+    out.push({key:'add:'+m+':'+r.id,type:'add',r:r,e:src.e,title:'Add '+src.e.name+' to '+r.name,why:m+' averages '+fmt(avg[m])+' sets a week and is only trained on one day.'+(mixed?' No '+(h==='up'?'upper body':'leg')+' day has room, so this makes '+r.name+' a mixed day.':'')});
   });
   return out.filter(o=>!skipped.includes(o.key)).slice(0,5);
 }
@@ -457,6 +457,9 @@ function muscleLines(m){
 }
 document.addEventListener('click',e=>{const t=e.target.closest('[data-mus]');if(!t)return;const m=t.dataset.mus,open=!openMus.has(m);
   open?openMus.add(m):openMus.delete(m);t.setAttribute('aria-expanded',String(open));t.nextElementSibling.hidden=!open});
+function routineTable(){
+  return '<div class="panel"><h3>Sets per routine</h3><p class="empty" style="font-size:13px;margin:4px 0">Active sets. Red is over '+DAY_MAX+'.</p>'+S.routines.filter(r=>setsIn(r)).map(r=>'<div class="mrow'+(setsIn(r)>DAY_MAX?' low':'')+'"><b>'+esc(r.name)+'</b><span></span><span>'+setsIn(r)+'</span></div>').join('')+'</div>';
+}
 function muscleTable(){
   const week=logged(7),four=logged(28);
   return '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under. Tap a muscle to see its exercises.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
@@ -467,8 +470,6 @@ function renderOptimize(){
   const n=nextRoutine(week),sug=suggestions(avg);
   $('#optbody').innerHTML=
     '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+' · '+setsIn(n.r)+' sets</div><p class="empty" style="font-size:14px">'+(n.last?'Your last workout was '+esc(n.last.r.name)+', so this is '+(n.last.half==='up'?'a leg':'an upper body')+' day. ':'')+(n.hits.length?'Fills missing sets: '+n.hits.join(', ').toLowerCase()+'.':'It has been the longest since you did it.')+(n.again.length?' Also in your last workout: '+n.again.join(', ').toLowerCase()+'.':'')+'</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
-    '<div class="panel"><h3>Sets per routine</h3><p class="empty" style="font-size:13px;margin:4px 0">Active sets. Red is over '+DAY_MAX+'.</p>'+S.routines.filter(r=>setsIn(r)).map(r=>'<div class="mrow'+(setsIn(r)>DAY_MAX?' low':'')+'"><b>'+esc(r.name)+'</b><span></span><span>'+setsIn(r)+'</span></div>').join('')+'</div>'+
-    muscleTable()+
     '<div class="panel"><h3>Suggested changes</h3>'+(sug.length?sug.map(o=>'<div class="sug"><b>'+esc(o.title)+'</b><div class="empty" style="font-size:13px">'+esc(o.why)+'</div><div class="acts"><button class="lnk" data-skip="'+esc(o.key)+'">Skip</button><button class="lg" data-apply="'+esc(o.key)+'" style="margin:0;padding:8px 14px">Apply</button></div></div>').join(''):'<p class="empty">Nothing to change right now.</p>')+
       (skipped.length?'<button class="lnk" data-unskip="1">Show skipped suggestions</button>':'')+'</div>';
 }
@@ -532,7 +533,7 @@ function renderPlan(){
 }
 
 function renderProg(){
-  $('#mbody').innerHTML=muscleTable();
+  $('#mbody').innerHTML=muscleTable()+routineTable();
   const ns=[...new Set(S.log.map(s=>s.ex))].sort((a,b)=>a.localeCompare(b)),sel=$('#pex');
   if(!ns.length){sel.innerHTML='';$('#pbody').innerHTML='<p class="empty" style="margin-top:14px">Log a set to see progress for that lift.</p>';return}
   if(!ns.includes(pex))pex=ns[0];
