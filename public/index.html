@@ -84,8 +84,8 @@ svg{width:100%;height:auto;display:block}
 .ex{margin:6px 0 0}
 .hrow{display:flex;align-items:flex-start;gap:8px}.hrow .ex{flex:1;min-width:0;overflow-wrap:anywhere}.hrow .x{flex:none;margin-top:2px}
 #obody>.add{grid-column:1/-1;margin-top:0}.xc.one{padding-left:14px;margin-top:8px}
-#wbody,#obody,#hbody,#rbody,#rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
-#wbody>.panel,#obody>.panel,#hbody>.panel,#rbody>.panel,#rlist>.panel{margin-bottom:0}
+#optbody,#wbody,#obody,#hbody,#rbody,#rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+#optbody>.panel,#wbody>.panel,#obody>.panel,#hbody>.panel,#rbody>.panel,#rlist>.panel{margin-bottom:0}
 #wbody>.empty,#hbody>.empty,#hbody>.stats,#rlist>.empty,#rlist>.stats,#rbody>#addr,#rbody>.panel:nth-last-child(-n+2){grid-column:1/-1}
 #rbody>.panel:nth-last-child(-n+2),#rbody>#addr{margin-top:0!important}
 svg{max-height:60vh}
@@ -95,6 +95,8 @@ svg{max-height:60vh}
 .rd[open]>summary{margin-bottom:8px}
 .rd>summary small{font:400 14px/1 Barlow,system-ui,sans-serif;color:var(--mute)}
 .day>summary small{display:block;margin-top:2px}
+.mrow{display:grid;grid-template-columns:1fr 64px 64px;gap:8px;padding:6px 0;border-top:1px solid var(--line);align-items:center}.mrow span+span{text-align:right}.mrow.low b{color:var(--del)}
+.sug{border-top:1px solid var(--line);padding:8px 0}.sug .acts{justify-content:flex-end;align-items:center}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 [hidden]{display:none!important}
@@ -111,7 +113,7 @@ svg{max-height:60vh}
 <button role="tab" data-t="prog" aria-selected="false">Progress</button>
 <button role="tab" data-t="hist" aria-selected="false">History</button>
 </div>
-<section id="work"><div class="rts" id="rts"></div><div id="wbody"></div><div id="obody"></div></section>
+<section id="work"><div class="rts" id="rts"></div><div id="wbody"></div><div id="obody"></div><div id="optbody" hidden></div></section>
 <section id="plan" hidden><div id="rbody"></div></section>
 <section id="prog" hidden><label for="pex">Exercise</label><select id="pex"></select><div id="pbody"></div></section>
 <section id="hist" hidden><div id="hbody"></div></section>
@@ -194,7 +196,7 @@ function routineDate(r){
   for(const d of days){
     const p=d.split('-').map(Number),end=new Date(p[0],p[1]-1,p[2]+1).getTime();
     const dayL=L.filter(l=>dkey(l.t)===d);let t=Math.max(...dayL.map(l=>l.t));
-    const miss=r.ex.filter(e=>{if(e.inactive||!(e.w>0||e.name)||!(e.hist&&e.hist[0]&&e.hist[0].t<end))return false;
+    const miss=r.ex.filter(e=>{if(e.inactive||(e.since||0)>=end||!(e.w>0||e.name)||!(e.hist&&e.hist[0]&&e.hist[0].t<end))return false;
       const ds=dayL.filter(l=>l.eid===e.id);return !(ds.length&&(!ds.some(s=>s.ps)||ds.reduce((a,s)=>a+cnt(s),0)>=setsAt(e,end)))});
     let open=0;
     miss.forEach(e=>{const later=L.filter(l=>l.eid===e.id&&l.t>=end).map(l=>l.t);if(later.length)t=Math.max(t,Math.min(...later));else open++});
@@ -369,9 +371,84 @@ function oneOffClick(d){
   toast(hits.length?'New personal best':day===today?'Exercise done':'Added to '+new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' in History');
   save();render();return true;
 }
+// A muscle whose exercises are all switched off is resting, not neglected.
+function resting(m){const L=S.routines.flatMap(r=>r.ex).filter(e=>muscles(e.name).includes(m));return L.length>0&&L.every(e=>e.inactive)}
+// Optimize: direct sets per muscle, which routine to do next, and changes to approve one at a time.
+const WEEK_TARGET=10,UPPER=['Chest','Back','Side delts','Rear delts','Biceps','Triceps'],LOWER=['Quads','Hamstrings','Glutes','Calves','Abs'];
+function muscles(n){
+  n=String(n||'').toLowerCase();
+  if(/wrist|gripper|grip\b|carry|carries|shrug/.test(n))return[];
+  if(/rear delt|face pull|reverse fly|reverse pec/.test(n))return['Rear delts'];
+  if(/lateral raise|side raise|upright row|overhead press|shoulder press|overhead (db|dumbbell|barbell) press|military/.test(n))return['Side delts'];
+  if(/calf|calves/.test(n))return['Calves'];
+  if(/leg curl|\bham(string)?\b.*curl|nordic|rdl|romanian|deadlift|good morning/.test(n))return['Hamstrings'];
+  if(/tricep|push.?down|skull/.test(n))return['Triceps'];
+  if(/\brow|pull.?down|pull.?up|chin.?up|pullover/.test(n))return['Back'];
+  if(/curl/.test(n))return['Biceps'];
+  if(/\bdips?\b/.test(n))return['Chest','Triceps'];
+  if(/bench press|db bench|chest press|incline.*press|push.?up|fly|pec/.test(n))return['Chest'];
+  if(/squat|leg press|leg extension|lunge|step.?up/.test(n))return['Quads'];
+  if(/pull.?through|hip thrust|glute|abduct|kickback/.test(n))return['Glutes'];
+  if(/crunch|plank|leg raise|\babs?\b|sit.?up/.test(n))return['Abs'];
+  return[];
+}
+const blank=()=>{const o={};UPPER.concat(LOWER).forEach(m=>o[m]=0);return o};
+function logged(days){const o=blank(),a=new Date();a.setHours(0,0,0,0);a.setDate(a.getDate()-days+1);
+  S.log.filter(l=>l.t>=a.getTime()).forEach(l=>muscles(l.ex).forEach(m=>o[m]+=cnt(l)));return o}
+const activeEx=r=>r.ex.filter(e=>!e.inactive);
+function planned(r){const o=blank();activeEx(r).forEach(e=>muscles(e.name).forEach(m=>o[m]+=e.sets));return o}
+const setsIn=r=>activeEx(r).reduce((a,e)=>a+e.sets,0);
+function halfOf(r){const p=planned(r),u=UPPER.reduce((a,m)=>a+p[m],0),l=LOWER.reduce((a,m)=>a+p[m],0);return u||l?(u>l?'up':'low'):null}
+const HK='liftlog.skip';let skipped=[];try{skipped=JSON.parse(localStorage.getItem(HK)||'[]')||[]}catch(e){}
+function suggestions(avg){
+  const out=[],main=S.routines.filter(halfOf),all=S.routines.flatMap(r=>r.ex.map(e=>({r:r,e:e}))),off=new Set(all.filter(o=>o.e.inactive).map(o=>o.e.name));
+  // move an exercise out of an overloaded day when it belongs with the other half
+  const sizes=main.map(setsIn).sort((a,b)=>a-b),mid=sizes[Math.floor((sizes.length-1)/2)];
+  main.forEach(r=>{if(setsIn(r)<=mid*1.25)return;const h=halfOf(r),to=main.filter(q=>halfOf(q)!==h).sort((a,b)=>setsIn(a)-setsIn(b))[0];if(!to)return;
+    const e=activeEx(r).find(x=>{const m=muscles(x.name);return m.length&&m.every(k=>(h==='up'?LOWER:UPPER).includes(k))&&!to.ex.some(y=>y.name===x.name)});
+    if(e)out.push({key:'move:'+e.id+':'+to.id,type:'move',r:r,to:to,e:e,title:'Move '+e.name+' to '+to.name,why:r.name+' has '+setsIn(r)+' sets; this day would drop to '+(setsIn(r)-e.sets)+'.'})});
+  // give a low muscle a second day, or any day at all
+  UPPER.concat(LOWER).filter(m=>avg[m]<WEEK_TARGET*0.8).sort((a,b)=>avg[a]-avg[b]).forEach(m=>{
+    const h=UPPER.includes(m)?'up':'low';
+    // never an exercise that is switched off anywhere (it may be resting an injury)
+    const src=all.filter(o=>!o.e.inactive&&!off.has(o.e.name)&&muscles(o.e.name).includes(m))[0];
+    if(!src)return;
+    const days=main.filter(r=>halfOf(r)===h),have=days.filter(r=>planned(r)[m]>0).length;if(have>=2)return;
+    const r=days.filter(q=>!planned(q)[m]&&!q.ex.some(x=>x.name===src.e.name)).sort((a,b)=>setsIn(a)-setsIn(b))[0];if(!r)return;
+    out.push({key:'add:'+m+':'+r.id,type:'add',r:r,e:src.e,title:'Add '+src.e.name+' to '+r.name,why:m+' is only trained on one day.'});
+  });
+  return out.filter(o=>!skipped.includes(o.key)).slice(0,5);
+}
+function applySuggestion(o){
+  if(o.type==='move'){o.r.ex.splice(o.r.ex.indexOf(o.e),1);o.e.since=Date.now();const j=o.to.ex.findIndex(q=>q.inactive);o.to.ex.splice(j<0?o.to.ex.length:j,0,o.e)}
+  else{const x=Object.assign({},o.e,{id:uid(),inactive:false,since:Date.now(),alert:false,hist:[]});snap(x);const j=o.r.ex.findIndex(q=>q.inactive);o.r.ex.splice(j<0?o.r.ex.length:j,0,x)}
+}
+function nextRoutine(week){
+  return S.routines.map(r=>{const p=planned(r),hits=UPPER.concat(LOWER).filter(m=>p[m]>0&&week[m]<WEEK_TARGET);
+    return{r:r,hits:hits,score:hits.reduce((a,m)=>a+Math.min(p[m],WEEK_TARGET-week[m]),0),t:routineDate(r)}})
+    .filter(o=>o.score>0).sort((a,b)=>b.score-a.score||a.t-b.t)[0];
+}
+function renderOptimize(){
+  const week=logged(7),four=logged(28),avg={};Object.keys(four).forEach(m=>avg[m]=four[m]/4);
+  const n=nextRoutine(week),sug=suggestions(avg);
+  $('#optbody').innerHTML=
+    '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+'</div><p class="empty" style="font-size:14px">Fills the most missing sets: '+n.hits.join(', ').toLowerCase()+'.</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
+    '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
+      Object.keys(week).map(m=>'<div class="mrow'+(!resting(m)&&avg[m]<WEEK_TARGET*0.8?' low':'')+'"><b>'+m+(resting(m)?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg[m])+'</span></div>').join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. Each exercise counts for its main muscle.</p></div>'+
+    '<div class="panel"><h3>Suggested changes</h3>'+(sug.length?sug.map(o=>'<div class="sug"><b>'+esc(o.title)+'</b><div class="empty" style="font-size:13px">'+esc(o.why)+'</div><div class="acts"><button class="lnk" data-skip="'+esc(o.key)+'">Skip</button><button class="lg" data-apply="'+esc(o.key)+'" style="margin:0;padding:8px 14px">Apply</button></div></div>').join(''):'<p class="empty">Nothing to change right now.</p>')+
+      (skipped.length?'<button class="lnk" data-unskip="1">Show skipped suggestions</button>':'')+'</div>';
+}
+function optimizeClick(d){
+  if(d.opt){view.opt=true;oneOff=false;render();return true}
+  if(d.apply){const avg={},four=logged(28);Object.keys(four).forEach(m=>avg[m]=four[m]/4);const o=suggestions(avg).find(q=>q.key===d.apply);if(o){applySuggestion(o);save();render();toast('Routine updated')}return true}
+  if(d.skip||d.unskip){d.skip?skipped.push(d.skip):skipped=[];try{localStorage.setItem(HK,JSON.stringify(skipped))}catch(e){}render();return true}
+  return false;
+}
+const view={opt:false};
 function renderWork(){
-  $('#wbody').hidden=oneOff;$('#obody').hidden=!oneOff;
-  $('#rts').innerHTML='<button data-oo="1" aria-pressed="'+oneOff+'">One-off</button>'+S.routines.map((r,i)=>({r,i,t:routineDate(r)})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(!oneOff&&r.id===S.cur)+'">'+esc(r.name)+lastDone(r)+'</button>').join('');
+  $('#wbody').hidden=oneOff||view.opt;$('#obody').hidden=!oneOff||view.opt;$('#optbody').hidden=!view.opt;
+  $('#rts').innerHTML='<button data-opt="1" aria-pressed="'+view.opt+'">✨ Optimize</button><button data-oo="1" aria-pressed="'+oneOff+'">One-off</button>'+S.routines.map((r,i)=>({r,i,t:routineDate(r)})).sort((a,b)=>a.t-b.t||a.i-b.i).map(o=>o.r).map(r=>'<button data-rt="'+r.id+'" aria-pressed="'+(!oneOff&&!view.opt&&r.id===S.cur)+'">'+esc(r.name)+lastDone(r)+'</button>').join('');
+  if(view.opt){renderOptimize();return}
   if(oneOff){renderOneOff();return}
   const r=byId(S.cur),today=dkey(Date.now()),PR=prIds();
   const ax=r.ex.filter(e=>!e.inactive);
@@ -503,9 +580,10 @@ $('#unit').addEventListener('click',()=>{S.unit=S.unit==='lb'?'kg':'lb';persist(
 
 $('#work').addEventListener('click',e=>{
   const t=e.target,d=t.dataset,r=byId(S.cur);
-  if(d.oo){oneOff=true;render();return}
+  if(optimizeClick(d))return;
+  if(d.oo){view.opt=false;oneOff=true;render();return}
   if(oneOffClick(d))return;
-  if(d.rt){oneOff=false;S.cur=d.rt;persist();render();return}
+  if(d.rt){view.opt=false;oneOff=false;S.cur=d.rt;persist();render();return}
   if(d.alert){const x=r.ex.find(q=>q.id===d.alert);if(x){x.alert=!x.alert;save();t.setAttribute('aria-pressed',String(x.alert));t.closest('[data-card]').classList.toggle('alert',x.alert)}return}
   if(d.prog){const p=pendOf(d.prog);p.plan=!p.plan;p.edit=false;p.add=0;p.v={};savePend();render();return}
   const eid=d.log||d.logq||d.logall||d.undo||d.undoall||d.addset||d.rmset||d.adopt||d.keep||d.perset;if(!eid)return;
