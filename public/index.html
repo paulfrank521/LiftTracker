@@ -496,18 +496,14 @@ function routineTable(){
   return '<div class="panel"><h3>Sets per routine</h3><p class="empty" style="font-size:13px;margin:4px 0">Active sets. Red is over '+DAY_MAX+'.</p>'+S.routines.filter(r=>setsIn(r)).map(r=>'<div class="mrow'+(setsIn(r)>DAY_MAX?' low':'')+'"><b>'+esc(r.name)+'</b><span></span><span>'+setsIn(r)+'</span></div>').join('')+'</div>';
 }
 // Table order: top of the body to the bottom.
-const CORE=['Abs','Obliques','Lower back'],BODY=['Traps','Side delts','Rear delts','Chest','Back','Biceps','Triceps','Forearms','Core','Glutes','Quads','Hamstrings','Calves'];
-function coreLines(){
-  const week=logged(7),four=logged(28);
-  return CORE.map(k=>'<div class="mrow mpart"><span>'+k+'</span><span>'+fmt(week[k])+'</span><span>'+fmt(four[k]/4)+'</span></div>'+(four[k]?muscleLines(k):'')).join('');
-}
+const BODY=['Traps','Side delts','Rear delts','Chest','Back','Biceps','Triceps','Forearms','Abs','Obliques','Lower back','Glutes','Quads','Hamstrings','Calves'];
 function muscleTable(){
   const week=logged(7),four=logged(28);
   return '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under. Tap a muscle to see its exercises.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
-    BODY.map(m=>{const L=m==='Core'?CORE:[m],w=L.reduce((a,k)=>a+week[k],0),avg=L.reduce((a,k)=>a+four[k],0)/4,rest=m!=='Core'&&resting(m),open=openMus.has(m);
-      // Core only has a target for abs
-      const low=!rest&&(m==='Core'?four.Abs/4:avg)<WEEK_TARGET*0.8;
-      return '<button type="button" class="mrow'+(low?' low':'')+'" data-mus="'+m+'" aria-expanded="'+open+'"><b>'+m+(rest?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(w)+'</span><span>'+fmt(avg)+'</span></button><div class="msub"'+(open?'':' hidden')+'>'+(m==='Core'?coreLines():muscleLines(m))+'</div>'}).join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. A set counts 1 for the main muscle and ½ for a helper muscle. Core is red when abs are under; obliques and lower back have no target.</p></div>';
+    BODY.map(m=>{const avg=four[m]/4,rest=resting(m),open=openMus.has(m);
+      // obliques and lower back have no weekly target
+      const low=!rest&&avg<WEEK_TARGET*0.8&&m!=='Obliques'&&m!=='Lower back';
+      return '<button type="button" class="mrow'+(low?' low':'')+'" data-mus="'+m+'" aria-expanded="'+open+'"><b>'+m+(rest?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg)+'</span></button><div class="msub"'+(open?'':' hidden')+'>'+muscleLines(m)+'</div>'}).join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. A set counts 1 for the main muscle and ½ for a helper muscle. Obliques and lower back have no weekly target.</p></div>';
 }
 function renderOptimize(){
   const week=logged(7),four=logged(28),avg={};Object.keys(four).forEach(m=>avg[m]=four[m]/4);
