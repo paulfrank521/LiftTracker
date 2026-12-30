@@ -219,29 +219,26 @@ function planFor(e){
   const compound=/squat|dead\s*lift|rdl|bench|press|row|thrust|lunge|clean|pull.?down|pull.?up|chin|dip/i.test(name)&&!/curl|raise|fly|extension|kick|calf|shrug|push.?down|press.?down/i.test(name);
   const lb=kg?base/0.45359237:base,small=(!compound&&lb<50)||(/dumbbell/i.test(name)&&lb<25),inc=(small?2.5:5)/(kg?2:1);
   let status=done.length?'up':'first';
-  const planned=done.filter(q=>q.plan),low=a=>a.reduce((n,q)=>n+q.r,0)/a.length<0.7*T;
+  const low=a=>a.reduce((n,q)=>n+q.r,0)/a.length<0.7*T,top=T+2;
+  // an earlier version planned heavier low-rep sets; on those days only the full set at the working weight counts
+  const wave=done.find(q=>q.plan&&q.plan.w!==q.plan.b);
+  if(wave)base=half(conv(wave.plan.b,wave.plan.u));
+  const work=done.filter(q=>wave?!q.plan||q.plan.w===q.plan.b:dir*(q.w-base)>=-0.3).slice(0,N);
+  let reps=Array(N).fill(T);
   if(retargeted){base=half(cv(e));status='target'}
-  else if(planned.length){
-    const f=planned[0].plan,ok=done.length>=f.n&&planned.every(q=>q.r>=q.plan.r&&dir*(q.w-conv(q.plan.w,q.plan.u))>=-0.3);
-    base=half(conv(f.b,f.u));
-    if(ok)base=half(base+dir*inc);else if(planned[0].r<0.7*T){base=half(base-dir*2*inc);status='back'}else status='hold';
-  }else if(done.length){
-    const work=done.filter(q=>dir*(q.w-base)>=-0.3);
-    if(low(work)){base=half(base-dir*2*inc);status='back'}else if(done.length<N||work.some(q=>q.r<T))status='hold';
+  else if(done.length){
+    if(!bw(base)&&work.length&&low(work)){base=half(base-dir*2*inc);status='back'}
+    else if(done.length<N||work.some(q=>q.r<T))status='hold';
+    else{
+      reps=reps.map((r,i)=>work[i]?work[i].r:T);
+      if(!bw(base)&&reps.every(r=>r>=top)){base=half(base+dir*inc);reps=Array(N).fill(T);status='heavier'}
+      else reps[reps.indexOf(Math.min(...reps))]++; // one more rep on the weakest set
+    }
   }
-  const set=(k,r)=>({w:half(base+dir*k*inc),r:Math.max(1,r)}),sets=[];
-  if(bw(base)){ // bodyweight: build reps
-    for(let i=0;i<N;i++){const q=done[Math.min(i,done.length-1)];sets.push({w:0,r:status==='up'&&q?Math.max(T,q.r+1):T})}
-  }else if(status==='hold'||status==='back'){
-    for(let i=0;i<N;i++)sets.push(set(0,T));
-  }else if(compound&&T<=12){ // wave: one full set, heavier middle sets, one heavy finisher
-    sets.push(set(0,T));for(let i=1;i<N;i++)sets.push(set(1,Math.round(T*0.625)));sets.push(set(N>1?2:1,Math.round(T*0.375)));
-  }else{ // smaller lifts and high reps: an extra rep, then a heavier last set
-    for(let i=0;i<N-1;i++)sets.push(set(0,status==='first'?T:T+1));
-    sets.push(N>1?set(1,T-2):set(0,status==='first'?T:T+1));
-  }
-  const why={first:'No history yet, so this starts from your target.',up:bw(base)?'Aim for one more rep per set.':'You completed last time, so build up from there.',target:'Built from your new target weight.',hold:'Last time came up short. Repeat this weight and get every rep.',back:'Last time was well short. Back off and rebuild.'}[status];
-  return{sets:sets,base:base,last:last,lastT:lastT,why:why};
+  // hypertrophy: same weight on every set, build reps from T to T+2, then add weight
+  const sets=reps.map(r=>({w:half(base),r:r}));
+  const why={first:'No history yet, so this starts from your target.',up:bw(base)?'One more rep than last time.':'One more rep than last time. Add weight once every set reaches '+top+'.',heavier:'You reached '+top+' on every set, so change the weight and restart at '+T+' reps.',target:'Built from your new target weight.',hold:'Last time came up short. Repeat this and get every rep.',back:'Last time was well short. Back off and rebuild.'}[status];
+  return{sets:sets,base:base,last:last,lastT:lastT,why:why+' Stop each set 1–2 reps short of failure.'};
 }
 // "1 × 8 at 275 lb · 2 × 5 at 280 lb"
 function planText(sets){const o=[];sets.forEach(q=>{const k=q.r+' at '+wl(q.w),l=o[o.length-1];if(l&&l.k===k)l.c++;else o.push({k:k,c:1})});return o.map(q=>q.c+' × '+q.k).join(' · ')}
