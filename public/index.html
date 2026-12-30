@@ -110,12 +110,12 @@ svg{max-height:60vh}
 <button role="tab" data-t="work" aria-selected="true">Lifts</button>
 <button role="tab" data-t="runs" aria-selected="false">Runs</button>
 <button role="tab" data-t="plan" aria-selected="false">Routines</button>
-<button role="tab" data-t="prog" aria-selected="false">Progress</button>
+<button role="tab" data-t="prog" aria-selected="false">Stats</button>
 <button role="tab" data-t="hist" aria-selected="false">History</button>
 </div>
 <section id="work"><div class="rts" id="rts"></div><div id="wbody"></div><div id="obody"></div><div id="optbody" hidden></div></section>
 <section id="plan" hidden><div id="rbody"></div></section>
-<section id="prog" hidden><label for="pex">Exercise</label><select id="pex"></select><div id="pbody"></div></section>
+<section id="prog" hidden><div id="mbody"></div><label for="pex">Exercise</label><select id="pex"></select><div id="pbody"></div></section>
 <section id="hist" hidden><div id="hbody"></div></section>
 <section id="runs" hidden>
 <div class="panel">
@@ -439,14 +439,19 @@ function nextRoutine(week){
     return{r:r,hits:hits,score:hits.reduce((a,m)=>a+Math.min(p[m],WEEK_TARGET-week[m]),0),t:routineDate(r),last:other.length?last:null}})
     .filter(o=>other.length||o.score>0).sort((a,b)=>b.score-a.score||a.t-b.t)[0];
 }
+// Logged sets per muscle group: last 7 days and the weekly average over 4 weeks.
+function muscleTable(){
+  const week=logged(7),four=logged(28);
+  return '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
+    Object.keys(week).map(m=>{const avg=four[m]/4,rest=resting(m);return '<div class="mrow'+(!rest&&avg<WEEK_TARGET*0.8?' low':'')+'"><b>'+m+(rest?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg)+'</span></div>'}).join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. Each exercise counts for its main muscle.</p></div>';
+}
 function renderOptimize(){
   const week=logged(7),four=logged(28),avg={};Object.keys(four).forEach(m=>avg[m]=four[m]/4);
   const n=nextRoutine(week),sug=suggestions(avg);
   $('#optbody').innerHTML=
     '<div class="panel"><h3>Do next</h3>'+(n?'<div class="tgt">'+esc(n.r.name)+lastDone(n.r)+' · '+setsIn(n.r)+' sets</div><p class="empty" style="font-size:14px">'+(n.last?'Your last workout was '+esc(n.last.r.name)+', so this is '+(n.last.half==='up'?'a leg':'an upper body')+' day. ':'')+(n.hits.length?'Fills missing sets: '+n.hits.join(', ').toLowerCase()+'.':'It has been the longest since you did it.')+'</p><button class="lg" data-rt="'+n.r.id+'" style="width:100%;margin-top:10px">Open '+esc(n.r.name)+'</button>':'<p class="empty">Every muscle in your routines has '+WEEK_TARGET+' sets this week.</p>')+'</div>'+
     '<div class="panel"><h3>Sets per routine</h3><p class="empty" style="font-size:13px;margin:4px 0">Active sets. Red is over '+DAY_MAX+'.</p>'+S.routines.filter(r=>setsIn(r)).map(r=>'<div class="mrow'+(setsIn(r)>DAY_MAX?' low':'')+'"><b>'+esc(r.name)+'</b><span></span><span>'+setsIn(r)+'</span></div>').join('')+'</div>'+
-    '<div class="panel"><h3>Sets per muscle</h3><p class="empty" style="font-size:13px;margin:4px 0">Logged sets. Aim for about '+WEEK_TARGET+' a week; red is under.</p><div class="mrow" style="color:var(--mute);font-size:13px"><span></span><span>7 days</span><span>Weekly avg</span></div>'+
-      Object.keys(week).map(m=>'<div class="mrow'+(!resting(m)&&avg[m]<WEEK_TARGET*0.8?' low':'')+'"><b>'+m+(resting(m)?' <small style="font-weight:400;color:var(--mute)">resting, switched off</small>':'')+'</b><span>'+fmt(week[m])+'</span><span>'+fmt(avg[m])+'</span></div>').join('')+'<p class="empty" style="font-size:13px;margin-top:6px">Average is over the last 4 weeks. Each exercise counts for its main muscle.</p></div>'+
+    muscleTable()+
     '<div class="panel"><h3>Suggested changes</h3>'+(sug.length?sug.map(o=>'<div class="sug"><b>'+esc(o.title)+'</b><div class="empty" style="font-size:13px">'+esc(o.why)+'</div><div class="acts"><button class="lnk" data-skip="'+esc(o.key)+'">Skip</button><button class="lg" data-apply="'+esc(o.key)+'" style="margin:0;padding:8px 14px">Apply</button></div></div>').join(''):'<p class="empty">Nothing to change right now.</p>')+
       (skipped.length?'<button class="lnk" data-unskip="1">Show skipped suggestions</button>':'')+'</div>';
 }
@@ -510,6 +515,7 @@ function renderPlan(){
 }
 
 function renderProg(){
+  $('#mbody').innerHTML=muscleTable();
   const ns=[...new Set(S.log.map(s=>s.ex))].sort((a,b)=>a.localeCompare(b)),sel=$('#pex');
   if(!ns.length){sel.innerHTML='';$('#pbody').innerHTML='<p class="empty" style="margin-top:14px">Log a set to see progress for that lift.</p>';return}
   if(!ns.includes(pex))pex=ns[0];
