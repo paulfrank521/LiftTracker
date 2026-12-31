@@ -755,9 +755,10 @@ let drag=null;
 // While dragging, cards shrink to their name rows so a move takes only a short swipe.
 $('#rbody').addEventListener('pointerdown',e=>{const g=e.target.closest&&e.target.closest('.grip');if(!g||drag)return;e.preventDefault();const c=g.closest('.xc'),det=c.parentElement;
   det.classList.add('sorting');
-  const grab=c.offsetHeight/2,off=()=>e.clientY-grab-c.getBoundingClientRect().top;
-  window.scrollBy(0,-off());
-  let d=off();if(d>1)det.style.paddingTop=d+'px';else if(d<-1){det.style.paddingBottom=-d+'px';window.scrollBy(0,-d)}
+  // Scroll to keep the card under the finger where the page allows it. Never pad the list to force it,
+  // which leaves a blank gap: drag from wherever the card lands instead.
+  window.scrollBy(0,c.getBoundingClientRect().top+c.offsetHeight/2-e.clientY);
+  const grab=e.clientY-c.getBoundingClientRect().top;
   drag={c:c,det:det,id:e.pointerId,grab:grab,y:e.clientY};try{g.setPointerCapture(e.pointerId)}catch(x){}c.classList.add('drag');c.style.transition='none';
   moveDrag();drag.raf=requestAnimationFrame(autoScroll)});
 function moveDrag(){const c=drag.c;
