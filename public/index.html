@@ -345,10 +345,6 @@ function paintCard(e){
 const OK='liftlog.oneoff';let drafts=[],oneOff=false; // oneOff: the One-off view is open instead of a routine
 try{const p=JSON.parse(localStorage.getItem(OK)||'[]');if(Array.isArray(p))drafts=p}catch(e){}
 const saveDrafts=()=>{try{localStorage.setItem(OK,JSON.stringify(drafts))}catch(e){}};
-function pastOneOffs(today,PR){
-  const g={};S.log.filter(l=>l.oo&&dkey(l.t)!==today).sort((a,b)=>a.t-b.t).forEach(s=>{const k=dkey(s.t);(g[k]=g[k]||[]).push(s)});
-  return Object.keys(g).sort().reverse().map(k=>'<div class="panel"><h3>'+new Date(g[k][0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})+'</h3>'+[...new Set(g[k].map(s=>s.ex))].map(n=>{const m=g[k].filter(s=>s.ex===n);return '<p class="ex"><b>'+esc(n)+'</b>'+(m[0].machine?' ('+esc(m[0].machine)+')':'')+'<br>'+setText(m,PR)+'</p>'}).join('')+'</div>').join('');
-}
 function draftVals(x){const out=[];let cw=x.w,cr=x.reps;const L=x.each?x.list||[]:[];
   for(let i=0;i<x.sets;i++){const o=L[i]||{};if(o.w!=null)cw=cv(o);else if(!i)cw=cv(x);if(o.r!=null)cr=o.r;out.push({w:cw,r:cr})}return out}
 const openOO=new Set();
@@ -361,7 +357,7 @@ function renderOneOff(){
     const rows=!each?'<div class="wrow done'+(hit?' pr':'')+'"><span class="v">✓ '+setText(L,PR)+'</span><button class="x" data-ooundo="'+k+'" style="padding:4px 8px">Undo</button></div>':L.map(s=>{let o='';for(let j=0;j<cnt(s);j++)o+=setRow('data-oid="'+s.id+'" data-j="'+j+'"',n++,cv(s),s.r,true,PR.has(s.id),'<button class="x" data-oundo="'+s.id+'" data-j="'+j+'" aria-label="Undo set" style="padding:4px 8px">Undo</button>');return o}).join('');
     return '<div class="panel'+(hit?' pr':'')+'" data-oog="'+k+'" style="padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="exn">'+esc(s0.ex)+'</span>'+(s0.machine?'<span class="pill" style="font-size:12px;padding:1px 7px">'+esc(s0.machine)+'</span>':'')+'<span style="font-size:13px;color:var(--mute)">One-off · '+S.unit+(s0.uni?' · each side':'')+'</span></div>'+(hit?'<div class="prban">New personal record</div>':'')+rows+'<div class="links">'+(each?'<button class="lnk" data-oomore="'+k+'">+ Add set</button>':'')+'<button class="lnk" data-ooeach="'+k+'">'+(each?'Done':'Edit')+'</button></div></div>'}).join('')+
   drafts.map(x=>'<div class="panel" data-draft="'+x.id+'"><h3>One-off exercise</h3>'+exEditor({id:'oneoff'},x,0,true)+(x.each?'<label>Sets ('+S.unit+' × reps)</label><div data-rows="'+x.id+'">'+draftRows(x)+'</div><button class="add" data-osadd="'+x.id+'" style="margin-top:6px;padding:8px">Add set</button>':'')+'<button class="lnk" data-oeach="'+x.id+'" style="padding:6px 0;font-size:13px">'+(x.each?'Done':'Edit')+'</button><label for="od'+x.id+'">Date</label><input type="date" id="od'+x.id+'" data-od="'+x.id+'" max="'+today+'" value="'+(x.d||today)+'"><button class="lg" data-oolog="'+x.id+'" style="width:100%;margin-top:12px;padding:14px">Log exercise</button></div>').join('')+
-  '<button class="add" data-ooadd="1">Add one-off exercise</button>'+pastOneOffs(today,PR);
+  '<button class="add" data-ooadd="1">Add one-off exercise</button>';
 }
 function oneOffClick(d){
   if(d.ooadd){const x={id:uid(),name:'',sets:3,reps:10,w:0,u:S.unit,machine:''};drafts.push(x);saveDrafts();renderOneOff();const n=$('#obody [data-e="'+x.id+'"][data-f="name"]');if(n)n.focus();return true}
