@@ -620,7 +620,7 @@ function renderHist(){
     const rn=rns.join(', ');
     const date=new Date(ss.length?ss[0].t:rs[0].t).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     return '<details class="panel day rd'+(ss.some(s=>PR.has(s.id))?' pr':'')+'" data-hd="'+k+'"'+((k in hs?hs[k]:i===0)?' open':'')+'><summary>'+date+(rn?', '+esc(rn):'')+'<small>'+sub.join('; ')+'</small></summary>'+
-      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<div class="hrow"><p class="ex"><b>'+esc(n)+'</b>'+(g[n].every(s=>s.oo)?' <small>One-off</small>':'')+(m?' ('+esc(m)+')':'')+'<br>'+setText(g[n],PR)+'</p><button class="x" data-hx="'+esc(n)+'" aria-label="Delete '+esc(n)+'">Delete</button></div>'}).join('')+
+      Object.keys(g).map(n=>{const m=g[n][0].machine;return '<div class="hrow"><p class="ex"><b>'+esc(n)+'</b>'+(m?' ('+esc(m)+')':'')+'<br>'+setText(g[n],PR)+'</p><button class="x" data-hx="'+esc(n)+'" aria-label="Delete '+esc(n)+'">Delete</button></div>'}).join('')+
       rs.map(r=>'<div class="hrow"><p class="ex"><b>Run</b><br>'+f2(r.d)+' mi in '+hms(r.s)+', '+mph(r.d,r.s).toFixed(2)+' mph, '+hms(r.s/r.d)+' per mile</p><button class="x" data-hrun="'+r.id+'" aria-label="Delete run">Delete</button></div>').join('')+'<div class="acts" style="justify-content:flex-end;border-top:1px solid var(--line);padding-top:4px"><button class="x" data-hday="'+k+'">Delete day</button></div></details>';
   }).join('');
 }
