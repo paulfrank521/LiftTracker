@@ -38,6 +38,9 @@ button{cursor:pointer}
 label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
 input[type=text],input[type=number],input[type=date],input[type=password],select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;min-height:46px}
 .xc input{background:var(--surf)}
+.sug{margin:-2px 0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surf);overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 10px;min-height:44px}.sug button:first-child{border-top:0}
+.sug small{display:block;color:var(--mute);font-size:12px}
 textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;color:inherit}
 .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .tgt{font:600 22px/1.2 "Barlow Condensed","Arial Narrow",sans-serif;margin:2px 0 6px}
@@ -572,7 +575,7 @@ function renderWork(){
 function exEditor(r,e,i,one){
   const d='data-r="'+r.id+'" data-e="'+e.id+'"';
   const h=one?'':(e.hist||[]).slice(-5).reverse().map(s=>'<p>'+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+': '+s.sets+' × '+s.reps+(bw(s.w)?' at BW':' at '+fmt(cv(s))+' '+S.unit)+(s.machine?', '+esc(s.machine):'')+'</p>').join('');
-  return '<div class="xc'+(one?' one':'')+'" data-xe="'+e.id+'" data-ina="'+(e.inactive?1:0)+'"'+(e.inactive?' style="opacity:.65"':'')+'>'+(one?'':'<span class="grip" role="button" aria-label="Drag to reorder" title="Drag to reorder">⠿</span>')+'<div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input type="text" '+d+' data-f="name" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
+  return '<div class="xc'+(one?' one':'')+'" data-xe="'+e.id+'" data-ina="'+(e.inactive?1:0)+'"'+(e.inactive?' style="opacity:.65"':'')+'>'+(one?'':'<span class="grip" role="button" aria-label="Drag to reorder" title="Drag to reorder">⠿</span>')+'<div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input type="text" '+d+' data-f="name" autocomplete="off" value="'+esc(e.name)+'" placeholder="Exercise name" aria-label="Exercise name" style="margin:0">'+
   '<span style="display:flex;gap:2px;flex-shrink:0"><button class="x" data-rm="1" '+d+' aria-label="Remove" style="padding:4px 8px">✕</button></span></div>'+
   '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div><label style="margin:0 0 2px;font-size:12px">Sets</label><input type="number" inputmode="numeric" '+d+' data-f="sets" value="'+e.sets+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Reps</label><input type="number" inputmode="numeric" '+d+' data-f="reps" value="'+e.reps+'" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Wt ('+S.unit+')</label><input type="text" inputmode="decimal" '+d+' data-f="w" value="'+wi(cv(e))+'" placeholder="BW" style="padding:6px"></div><div><label style="margin:0 0 2px;font-size:12px">Machine</label><input type="text" '+d+' data-f="machine" value="'+esc(e.machine)+'" placeholder="Pin 7…" style="padding:6px"></div></div>'+
   '<label class="chk"><input type="checkbox" '+d+' data-f="unilateral"'+(e.unilateral?' checked':'')+'> Unilateral (sets done on each side)</label>'+
@@ -729,6 +732,41 @@ $('#work').addEventListener('change',e=>{
 $('#obody').addEventListener('input',e=>{const t=e.target,d=t.dataset,x=drafts.find(q=>q.id===(d.od||d.e));if(!x)return;
   if(d.od)x.d=t.value&&t.value!==dkey(Date.now())?t.value:'';else if(d.f==='unilateral')x.unilateral=t.checked;else if(d.f){setField(x,d.f,t.value);delete x.hist}
   saveDrafts()});
+// Name suggestions under the one-off name field: exercises already in the log. Picking one fills in what was done last time.
+function pastNames(q){
+  const words=mkey(q).split(/\s+/).filter(Boolean);if(!words.length)return[];
+  const last={};S.log.forEach(s=>{const k=mkey(s.ex);if(k&&(!last[k]||s.t>last[k].t))last[k]=s});
+  const first=k=>k.startsWith(words[0])?0:1;
+  return Object.keys(last).filter(k=>words.every(w=>k.includes(w))).sort((a,b)=>first(a)-first(b)||last[b].t-last[a].t).slice(0,6).map(k=>last[k]);
+}
+function lastSets(name){
+  const L=S.log.filter(s=>mkey(s.ex)===mkey(name));if(!L.length)return[];
+  const d=dkey(Math.max(...L.map(s=>s.t))),o=[];
+  L.filter(s=>dkey(s.t)===d).sort((a,b)=>a.t-b.t).forEach(s=>{for(let i=0;i<cnt(s);i++)o.push({s:s,w:cv(s),r:s.r})});return o;
+}
+function closeSug(){const el=$('#obody .sug');if(el)el.remove()}
+function showSug(input){
+  closeSug();const L=pastNames(input.value);if(!L.length)return;
+  const el=document.createElement('div');el.className='sug';el.setAttribute('role','group');el.setAttribute('aria-label','Previously done exercises');
+  el.innerHTML=L.map(s=>{const a=lastSets(s.ex),same=a.every(q=>Math.abs(q.w-a[0].w)<0.05&&q.r===a[0].r);
+    return '<button type="button" data-sug="'+esc(s.ex)+'"><b>'+esc(s.ex)+'</b><small>'+new Date(s.t).toLocaleDateString(undefined,{month:'short',day:'numeric'})+' · '+a.length+(same?' × '+a[0].r+' at '+wl(a[0].w):' sets')+(s.machine?' · '+esc(s.machine):'')+'</small></button>'}).join('');
+  input.parentElement.after(el);
+}
+function pickSug(x,name){
+  const a=lastSets(name);if(!a.length)return;const s=a[a.length-1].s;
+  Object.assign(x,{name:s.ex,machine:s.machine||'',unilateral:!!s.uni,sets:a.length,reps:a[0].r,w:a[0].w,u:S.unit});delete x.hist;delete x.list;x.each=false;
+  if(a.some(q=>Math.abs(q.w-a[0].w)>0.05||q.r!==a[0].r)){x.each=true;x.list=a.map(q=>({w:q.w,u:S.unit,r:q.r}))}
+  saveDrafts();
+}
+const isOoName=t=>t.tagName==='INPUT'&&t.dataset.f==='name';
+$('#obody').addEventListener('input',e=>{if(isOoName(e.target))showSug(e.target)});
+$('#obody').addEventListener('focusin',e=>{if(isOoName(e.target))showSug(e.target)});
+$('#obody').addEventListener('focusout',e=>{if(isOoName(e.target))closeSug()});
+// Keep the keyboard and the name field in place while a suggestion is tapped.
+['pointerdown','mousedown'].forEach(n=>$('#obody').addEventListener(n,e=>{if(e.target.closest('.sug'))e.preventDefault()}));
+$('#obody').addEventListener('click',e=>{const b=e.target.closest('[data-sug]');if(!b)return;
+  const card=b.closest('[data-draft]'),x=drafts.find(q=>q.id===card.dataset.draft),input=card.querySelector('[data-f="name"]');if(!x)return;
+  pickSug(x,b.dataset.sug);input.value=x.name;input.blur();closeSug();renderOneOff()});
 function histDelete(d,k){
   if(d.hday){
     const L=S.log.filter(s=>dkey(s.t)===k),n=new Set(L.map(s=>s.ex)).size,m=S.runs.filter(r=>dkey(r.t)===k).length,p=k.split('-').map(Number);
